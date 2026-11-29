@@ -7,6 +7,7 @@ import 'screens/auth/login_screen.dart';
 import 'screens/admin/admin_dashboard_screen.dart';
 import 'screens/client/client_home_screen.dart';
 import 'screens/velos/gestion_velos_screen.dart';
+
 import 'screens/fournisseurs/gestion_fournisseurs_screen.dart';
 import 'screens/stations/consultation_stations_screen.dart';
 import 'screens/rental_screen.dart';
