@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../../models/utilisateur_model.dart';
+import '../../l10n/app_translations.dart';
 import '../../services/auth_service.dart';
-import '../../widgets/app_navbar.dart';
+import '../../theme/app_theme.dart';
 import '../../utils/validators.dart';
+import '../../widgets/velosf_logo.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -16,19 +17,41 @@ class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
   final _carteController = TextEditingController();
   final _codeController = TextEditingController();
+
+  // Champs Inscription
+  final _prenomController = TextEditingController();
+  final _nomController = TextEditingController();
+  final _emailController = TextEditingController();
+  final _cinController = TextEditingController();
+  final _phoneController = TextEditingController();
+  final _signupPassController = TextEditingController();
+  String _selectedFormula = 'Annuel - 45 DT';
+
+  bool _isSignupMode = false;
+  bool _obscurePin = true;
   String? _errorMessage;
+  String? _successMessage;
 
   @override
   void dispose() {
     _carteController.dispose();
     _codeController.dispose();
+    _prenomController.dispose();
+    _nomController.dispose();
+    _emailController.dispose();
+    _cinController.dispose();
+    _phoneController.dispose();
+    _signupPassController.dispose();
     super.dispose();
   }
 
   Future<void> _handleLogin() async {
     if (!_formKey.currentState!.validate()) return;
-    setState(() => _errorMessage = null);
-    final authService = Provider.of<AuthService>(context, listen: false);
+    setState(() {
+      _errorMessage = null;
+      _successMessage = null;
+    });
+    final authService = context.read<AuthService>();
 
     final error = await authService.seConnecter(
       _carteController.text,
@@ -40,221 +63,526 @@ class _LoginScreenState extends State<LoginScreen> {
     if (error != null) {
       setState(() => _errorMessage = error);
     } else {
-      final user = authService.currentUser;
-      if (user != null && user.isAdmin) {
-        Navigator.pushReplacementNamed(context, '/admin');
-      } else {
-        Navigator.pushReplacementNamed(context, '/client');
-      }
+      Navigator.pushReplacementNamed(context, '/');
     }
   }
 
-  void _demoLoginAdmin() {
-    final authService = Provider.of<AuthService>(context, listen: false);
-    authService.setDemonstrationUser(UtilisateurModel(
-      id: 'admin_demo',
-      nom: 'Ben Salah',
-      prenom: 'Karim',
-      email: 'admin@velosf.tn',
-      numeroCarte: 'ADM-001',
-      role: 'Administrateur',
-    ));
-    Navigator.pushReplacementNamed(context, '/admin');
+  Future<void> _handleSignup() async {
+    if (!_formKey.currentState!.validate()) return;
+    setState(() {
+      _errorMessage = null;
+      _successMessage = null;
+    });
+    final authService = context.read<AuthService>();
+
+    final error = await authService.sInscrire(
+      prenom: _prenomController.text,
+      nom: _nomController.text,
+      email: _emailController.text,
+      cin: _cinController.text,
+      phone: _phoneController.text,
+      password: _signupPassController.text,
+      formula: _selectedFormula,
+    );
+
+    if (!mounted) return;
+
+    if (error != null) {
+      setState(() => _errorMessage = error);
+    } else {
+      Navigator.pushReplacementNamed(context, '/');
+    }
   }
 
-  void _demoLoginClient() {
-    final authService = Provider.of<AuthService>(context, listen: false);
-    authService.setDemonstrationUser(UtilisateurModel(
-      id: 'client_demo',
-      nom: 'Trabelsi',
-      prenom: 'Hadhemi',
-      email: 'hadhemi@velosf.tn',
-      numeroCarte: '000123',
-      role: 'Client',
-    ));
-    Navigator.pushReplacementNamed(context, '/client');
+  Future<void> _showResetPasswordDialog() async {
+    final resetController = TextEditingController(text: _carteController.text);
+    final resetKey = GlobalKey<FormState>();
+
+    await showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Row(
+          children: [
+            Icon(Icons.lock_reset, color: AppTheme.primaryBlue),
+            SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Réinitialiser le mot de passe',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
+        ),
+        content: Form(
+          key: resetKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Saisissez votre adresse e-mail ou votre numéro de carte VÉLOSF pour recevoir un lien de réinitialisation.',
+                style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+              ),
+              const SizedBox(height: 14),
+              TextFormField(
+                controller: resetController,
+                decoration: const InputDecoration(
+                  labelText: 'E-mail ou N° de carte',
+                  prefixIcon: Icon(Icons.email_outlined),
+                ),
+                validator: (v) => Validators.validateRequired(v, 'Cet identifiant'),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Annuler'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppTheme.accentOrange,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () async {
+              if (!resetKey.currentState!.validate()) return;
+              final authService = context.read<AuthService>();
+              final err = await authService.reinitialiserMotDePasse(resetController.text);
+              if (!ctx.mounted) return;
+              Navigator.pop(ctx);
+              if (err != null) {
+                setState(() {
+                  _errorMessage = err;
+                  _successMessage = null;
+                });
+              } else {
+                setState(() {
+                  _errorMessage = null;
+                  _successMessage =
+                      'Un lien de réinitialisation a été envoyé à ${resetController.text.trim()}.';
+                });
+              }
+            },
+            child: const Text('Envoyer'),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final authService = Provider.of<AuthService>(context);
+    final authService = context.watch<AuthService>();
+    final loc = context.watch<LocalizationService>();
+    final tr = loc.tr;
 
-    return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
-      appBar: const AppNavbar(activeRoute: '/login'),
+    return Directionality(
+      textDirection: loc.isRTL ? TextDirection.rtl : TextDirection.ltr,
+      child: Scaffold(
+      backgroundColor: const Color(0xFFF4F7FC),
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24.0),
           child: Container(
-            constraints: const BoxConstraints(maxWidth: 550),
-            padding: const EdgeInsets.all(32.0),
+            constraints: const BoxConstraints(maxWidth: 480),
+            padding: const EdgeInsets.all(28.0),
             decoration: BoxDecoration(
               color: Colors.white,
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
               boxShadow: const [
                 BoxShadow(
-                  color: Colors.black12,
-                  blurRadius: 10,
-                  offset: Offset(0, 4),
+                  color: Color(0x0D0F2A5C),
+                  blurRadius: 24,
+                  offset: Offset(0, 8),
                 ),
               ],
-              border: Border.all(color: const Color(0xFFE2E8F0)),
             ),
             child: Form(
               key: _formKey,
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  // Titre comme sur la Figure 3.2 du rapport
-                  const Text(
-                    'Authentification',
-                    style: TextStyle(
-                      fontSize: 22,
+                  Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: DropdownButton<String>(
+                      value: loc.code,
+                      underline: const SizedBox.shrink(),
+                      items: const [
+                        DropdownMenuItem(value: 'fr', child: Text('🇫🇷 FR')),
+                        DropdownMenuItem(value: 'ar', child: Text('🇹🇳 AR')),
+                        DropdownMenuItem(value: 'en', child: Text('🇬🇧 EN')),
+                      ],
+                      onChanged: (val) {
+                        if (val != null) loc.setLocale(val);
+                      },
+                    ),
+                  ),
+                  const Center(child: VeloSfLogo(size: 40)),
+                  const SizedBox(height: 14),
+                  Text(
+                    _isSignupMode ? tr('signupTitle') : tr('loginTitle'),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 20,
                       fontWeight: FontWeight.bold,
-                      color: Color(0xFF1B365D),
+                      color: AppTheme.primaryBlue,
                     ),
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 6),
+                  Text(
+                    _isSignupMode ? tr('signupSubtitle') : tr('loginSubtitle'),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
+                  ),
+                  const SizedBox(height: 20),
 
-                  // Champ Numéro de carte d'adhésion
-                  const Text(
-                    'Numéro de carte d\'adhésion',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: Color(0xFF334155),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  TextFormField(
-                    controller: _carteController,
-                    decoration: InputDecoration(
-                      hintText: 'ex. VS-2026-0481 ou 000123',
-                      hintStyle: const TextStyle(color: Colors.black38),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(4),
-                        borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
-                      ),
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 12,
-                      ),
-                    ),
-                    validator: Validators.validateCardNumber,
-                  ),
-                  const SizedBox(height: 18),
-
-                  // Champ Code secret
-                  const Text(
-                    'Code secret',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: Color(0xFF334155),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  TextFormField(
-                    controller: _codeController,
-                    obscureText: true,
-                    keyboardType: TextInputType.number,
-                    decoration: InputDecoration(
-                      hintText: 'Code à 4 chiffres (ex: 1234)',
-                      hintStyle: const TextStyle(color: Colors.black38),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(4),
-                        borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
-                      ),
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 12,
-                      ),
-                    ),
-                    validator: Validators.validatePin,
-                  ),
-                  const SizedBox(height: 22),
-
-                // Bouton Se connecter
-                SizedBox(
-                  width: 140,
-                  height: 42,
-                  child: ElevatedButton(
-                    onPressed: authService.isLoading ? null : _handleLogin,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF2563EB),
-                      foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      elevation: 0,
-                    ),
-                    child: authService.isLoading
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(
-                              color: Colors.white,
-                              strokeWidth: 2,
-                            ),
-                          )
-                        : const Text(
-                            'Se connecter',
-                            style: TextStyle(fontWeight: FontWeight.w600),
-                          ),
-                  ),
-                ),
-
-                // Message d'erreur conforme Figure 3.10
-                if (_errorMessage != null) ...[
-                  const SizedBox(height: 16),
+                  // Onglets Connexion / Inscription
                   Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(12),
+                    padding: const EdgeInsets.all(4),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFFEF2F2),
-                      border: Border.all(color: const Color(0xFFFCA5A5)),
-                      borderRadius: BorderRadius.circular(4),
+                      color: const Color(0xFFF1F5F9),
+                      borderRadius: BorderRadius.circular(12),
                     ),
-                    child: Text(
-                      _errorMessage!,
-                      style: const TextStyle(
-                        color: Color(0xFFDC2626),
-                        fontWeight: FontWeight.w500,
-                      ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: GestureDetector(
+                            onTap: () => setState(() {
+                              _isSignupMode = false;
+                              _errorMessage = null;
+                              _successMessage = null;
+                            }),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(vertical: 10),
+                              decoration: BoxDecoration(
+                                color: !_isSignupMode ? Colors.white : Colors.transparent,
+                                borderRadius: BorderRadius.circular(9),
+                                boxShadow: !_isSignupMode
+                                    ? const [BoxShadow(color: Color(0x14000000), blurRadius: 4)]
+                                    : null,
+                              ),
+                              child: Text(
+                                tr('loginTab'),
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 13.5,
+                                  color: !_isSignupMode
+                                      ? AppTheme.primaryBlue
+                                      : const Color(0xFF64748B),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          child: GestureDetector(
+                            onTap: () => setState(() {
+                              _isSignupMode = true;
+                              _errorMessage = null;
+                              _successMessage = null;
+                            }),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(vertical: 10),
+                              decoration: BoxDecoration(
+                                color: _isSignupMode ? Colors.white : Colors.transparent,
+                                borderRadius: BorderRadius.circular(9),
+                                boxShadow: _isSignupMode
+                                    ? const [BoxShadow(color: Color(0x14000000), blurRadius: 4)]
+                                    : null,
+                              ),
+                              child: Text(
+                                tr('signupTab'),
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 13.5,
+                                  color: _isSignupMode
+                                      ? AppTheme.primaryBlue
+                                      : const Color(0xFF64748B),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ],
+                  const SizedBox(height: 20),
 
-                const Divider(height: 36),
-
-                // Boutons d'accès rapide pour démo / soutenance
-                const Text(
-                  'Raccourcis de test (Démonstration PFE) :',
-                  style: TextStyle(fontSize: 12, color: Colors.grey),
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    OutlinedButton.icon(
-                      icon: const Icon(Icons.admin_panel_settings, size: 16),
-                      label: const Text('Accès Responsable (Admin)'),
-                      onPressed: _demoLoginAdmin,
+                  if (!_isSignupMode) ...[
+                    // Formulaire Connexion
+                    Text(
+                      tr('cardOrId'),
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF334155),
+                      ),
                     ),
-                    const SizedBox(width: 12),
-                    OutlinedButton.icon(
-                      icon: const Icon(Icons.person, size: 16),
-                      label: const Text('Accès Abonné (Client)'),
-                      onPressed: _demoLoginClient,
+                    const SizedBox(height: 6),
+                    TextFormField(
+                      controller: _carteController,
+                      decoration: InputDecoration(
+                        hintText: 'ex: VS-2026-0481',
+                        prefixIcon: const Icon(Icons.credit_card_outlined, color: AppTheme.primaryBlue),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                      validator: Validators.validateCardNumber,
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      tr('passwordLabel'),
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF334155),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    TextFormField(
+                      controller: _codeController,
+                      obscureText: _obscurePin,
+                      decoration: InputDecoration(
+                        hintText: '••••',
+                        prefixIcon: const Icon(Icons.lock_outline, color: AppTheme.primaryBlue),
+                        suffixIcon: IconButton(
+                          icon: Icon(
+                            _obscurePin ? Icons.visibility_off : Icons.visibility,
+                            color: const Color(0xFF64748B),
+                          ),
+                          onPressed: () => setState(() => _obscurePin = !_obscurePin),
+                        ),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                      validator: (v) => Validators.validateRequired(v, tr('passwordLabel')),
+                    ),
+                    Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: TextButton(
+                        onPressed: _showResetPasswordDialog,
+                        child: Text(
+                          tr('forgotPassword'),
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            color: AppTheme.royalBlue,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      height: 48,
+                      child: ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppTheme.accentOrange,
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                        onPressed: authService.isLoading ? null : _handleLogin,
+                        icon: authService.isLoading
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                              )
+                            : const Icon(Icons.login),
+                        label: Text(
+                          authService.isLoading ? '...' : tr('login'),
+                          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                    ),
+                  ] else ...[
+                    // Formulaire Inscription
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextFormField(
+                            controller: _prenomController,
+                            decoration: const InputDecoration(
+                              labelText: 'Prénom *',
+                              prefixIcon: Icon(Icons.person_outline, size: 18),
+                            ),
+                            validator: (v) => Validators.validateRequired(v, 'Le prénom'),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: TextFormField(
+                            controller: _nomController,
+                            decoration: const InputDecoration(
+                              labelText: 'Nom *',
+                              prefixIcon: Icon(Icons.badge_outlined, size: 18),
+                            ),
+                            validator: (v) => Validators.validateRequired(v, 'Le nom'),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: _emailController,
+                      keyboardType: TextInputType.emailAddress,
+                      decoration: const InputDecoration(
+                        labelText: 'Adresse e-mail *',
+                        prefixIcon: Icon(Icons.email_outlined, size: 18),
+                      ),
+                      validator: Validators.validateEmail,
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextFormField(
+                            controller: _cinController,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                              labelText: 'N° CIN (8 chiffres) *',
+                              prefixIcon: Icon(Icons.credit_card, size: 18),
+                            ),
+                            validator: Validators.validateCIN,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: TextFormField(
+                            controller: _phoneController,
+                            keyboardType: TextInputType.phone,
+                            decoration: const InputDecoration(
+                              labelText: 'Téléphone *',
+                              prefixIcon: Icon(Icons.phone_outlined, size: 18),
+                            ),
+                            validator: Validators.validatePhone,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      initialValue: _selectedFormula,
+                      decoration: const InputDecoration(
+                        labelText: "Formule d'abonnement",
+                        prefixIcon: Icon(Icons.card_membership_outlined, size: 18),
+                      ),
+                      items: const [
+                        DropdownMenuItem(value: 'Annuel - 45 DT', child: Text('Annuel - 45 DT')),
+                        DropdownMenuItem(value: 'Mensuel - 12 DT', child: Text('Mensuel - 12 DT')),
+                        DropdownMenuItem(value: 'Étudiant - 25 DT', child: Text('Étudiant - 25 DT')),
+                      ],
+                      onChanged: (v) {
+                        if (v != null) setState(() => _selectedFormula = v);
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: _signupPassController,
+                      obscureText: _obscurePin,
+                      decoration: InputDecoration(
+                        labelText: 'Mot de passe / Code secret *',
+                        prefixIcon: const Icon(Icons.lock_outline, size: 18),
+                        suffixIcon: IconButton(
+                          icon: Icon(
+                            _obscurePin ? Icons.visibility_off : Icons.visibility,
+                            size: 18,
+                          ),
+                          onPressed: () => setState(() => _obscurePin = !_obscurePin),
+                        ),
+                      ),
+                      validator: (v) => Validators.validateRequired(v, 'Le mot de passe'),
+                    ),
+                    const SizedBox(height: 18),
+                    SizedBox(
+                      height: 48,
+                      child: ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppTheme.primaryBlue,
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                        onPressed: authService.isLoading ? null : _handleSignup,
+                        icon: authService.isLoading
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                              )
+                            : const Icon(Icons.person_add_alt_1),
+                        label: Text(
+                          authService.isLoading ? 'Inscription...' : "S'inscrire",
+                          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                        ),
+                      ),
                     ),
                   ],
-                ),
-              ],
+
+                  if (_errorMessage != null) ...[
+                    const SizedBox(height: 14),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFEF2F2),
+                        border: Border.all(color: const Color(0xFFFECACA)),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.error_outline, color: Color(0xFFDC2626), size: 18),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              _errorMessage!,
+                              style: const TextStyle(
+                                color: Color(0xFFDC2626),
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+
+                  if (_successMessage != null) ...[
+                    const SizedBox(height: 14),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF0FDF4),
+                        border: Border.all(color: const Color(0xFFBBF7D0)),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.check_circle_outline, color: Color(0xFF16A34A), size: 18),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              _successMessage!,
+                              style: const TextStyle(
+                                color: Color(0xFF166534),
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ],
+              ),
             ),
           ),
         ),
-        ),
       ),
+    ),
     );
   }
 }

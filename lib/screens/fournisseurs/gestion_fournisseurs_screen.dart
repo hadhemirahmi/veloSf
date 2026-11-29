@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../models/fournisseur_model.dart';
 import '../../services/fournisseur_service.dart';
-import '../../widgets/app_navbar.dart';
 import '../../widgets/app_shell.dart';
 import '../../utils/validators.dart';
 
@@ -307,10 +306,11 @@ class _GestionFournisseursScreenState extends State<GestionFournisseursScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isMobile = MediaQuery.of(context).size.width < 600;
     return AppShell(
       activeRoute: '/fournisseurs',
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(28.0),
+        padding: EdgeInsets.all(isMobile ? 12.0 : 24.0),
         child: Container(
           decoration: BoxDecoration(
             color: Colors.white,
@@ -324,17 +324,17 @@ class _GestionFournisseursScreenState extends State<GestionFournisseursScreen> {
               ),
             ],
           ),
-          padding: const EdgeInsets.all(24.0),
+          padding: EdgeInsets.all(isMobile ? 16.0 : 24.0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Titre comme sur la Figure 3.4 & 3.14
+              // Titre conforme Figure 3.4 & 3.14
               const Text(
                 'Gestion des fournisseurs',
                 style: TextStyle(
                   fontSize: 22,
                   fontWeight: FontWeight.bold,
-                  color: Color(0xFF1B365D),
+                  color: Color(0xFF0F2A5C),
                 ),
               ),
               const SizedBox(height: 20),
@@ -368,8 +368,8 @@ class _GestionFournisseursScreenState extends State<GestionFournisseursScreen> {
                     );
                   }
 
-                  return SizedBox(
-                    width: double.infinity,
+                  return SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
                     child: DataTable(
                       headingRowColor: WidgetStateProperty.all(
                         const Color(0xFFF1F5F9),

@@ -122,12 +122,12 @@ class JwtService {
       'name': name,
       'email': email,
       'role': role,
-      if (cardNumber != null) 'cardNumber': cardNumber,
+      'cardNumber': ?cardNumber,
       'iss': 'velosf.sfax.tn',
       'aud': 'velosf-clients',
       'iat': now.millisecondsSinceEpoch ~/ 1000,
       'exp': exp.millisecondsSinceEpoch ~/ 1000,
-      if (extraClaims != null) ...extraClaims,
+      ...?extraClaims,
     };
 
     final encodedHeader = base64Url.encode(utf8.encode(json.encode(header))).replaceAll('=', '');

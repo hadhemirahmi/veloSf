@@ -5,6 +5,7 @@ import '../services/data_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/validators.dart';
 import '../widgets/app_shell.dart';
+import 'reparations/planifier_reparation_screen.dart';
 
 class MaintenanceScreen extends StatefulWidget {
   const MaintenanceScreen({super.key});
@@ -57,6 +58,7 @@ class _MaintenanceScreenState extends State<MaintenanceScreen>
             ),
             child: TabBar(
               controller: _tabController,
+              isScrollable: MediaQuery.of(context).size.width < 600,
               indicatorColor: AppTheme.accentOrange,
               indicatorWeight: 3,
               labelColor: AppTheme.primaryBlue,
@@ -131,7 +133,7 @@ class _MaintenanceScreenState extends State<MaintenanceScreen>
                   const Text('Sélectionner le vélo à contrôler', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                   const SizedBox(height: 8),
                   DropdownButtonFormField<String>(
-                    value: _selectedInspectionBike,
+                    initialValue: _selectedInspectionBike,
                     items: data.bikes.map((b) => DropdownMenuItem(value: b.id, child: Text('${b.serialNumber} - ${b.type} (${b.color}) [${b.status.name}]'))).toList(),
                     onChanged: (val) { if (val != null) setState(() => _selectedInspectionBike = val); },
                     decoration: const InputDecoration(prefixIcon: Icon(Icons.pedal_bike)),
@@ -144,7 +146,7 @@ class _MaintenanceScreenState extends State<MaintenanceScreen>
                   Text(tr('severity'), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                   const SizedBox(height: 8),
                   DropdownButtonFormField<String>(
-                    value: _severity,
+                    initialValue: _severity,
                     items: ['Critique', 'Avertissement', 'Mineur'].map((s) => DropdownMenuItem(value: s, child: Text(s))).toList(),
                     onChanged: (val) { if (val != null) setState(() => _severity = val); },
                     decoration: const InputDecoration(prefixIcon: Icon(Icons.priority_high)),
@@ -253,14 +255,37 @@ class _MaintenanceScreenState extends State<MaintenanceScreen>
                 ]),
                 if (comp.status == ComplaintStatus.ouverte) ...[
                   const Divider(height: 24),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(backgroundColor: AppTheme.accentOrange, padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10)),
-                      onPressed: () => _showPlanRepairDialog(context, comp, data),
-                      icon: const Icon(Icons.calendar_month, size: 18),
-                      label: Text(tr('scheduleRepair')),
-                    ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppTheme.primaryBlue,
+                          side: const BorderSide(color: AppTheme.primaryBlue),
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        ),
+                        onPressed: () => _showPlanRepairDialog(context, comp, data),
+                        icon: const Icon(Icons.edit_note, size: 18),
+                        label: const Text('Rapide'),
+                      ),
+                      const SizedBox(width: 8),
+                      ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppTheme.accentOrange,
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                        ),
+                        onPressed: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => PlanifierReparationScreen(
+                              interventionId: comp.id.replaceAll('C-', 'INT-'),
+                            ),
+                          ),
+                        ),
+                        icon: const Icon(Icons.calendar_month, size: 18),
+                        label: Text(tr('scheduleRepair')),
+                      ),
+                    ],
                   ),
                 ],
               ],
@@ -335,7 +360,10 @@ class _MaintenanceScreenState extends State<MaintenanceScreen>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                  Text('${rep.id} - Vélo #${bike.serialNumber}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                  Expanded(
+                    child: Text('${rep.id} - Vélo #${bike.serialNumber}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                  ),
+                  const SizedBox(width: 8),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                     decoration: BoxDecoration(
@@ -355,7 +383,12 @@ class _MaintenanceScreenState extends State<MaintenanceScreen>
                   if (rep.status == RepairStatus.enCours)
                     ElevatedButton.icon(
                       style: ElevatedButton.styleFrom(backgroundColor: AppTheme.successGreen),
-                      onPressed: () => data.closeRepair(rep.id, 'ST-01'),
+                      onPressed: () {
+                        final targetStationId = data.stations.isNotEmpty
+                            ? data.stations.first.id
+                            : bike.stationId;
+                        data.closeRepair(rep.id, targetStationId);
+                      },
                       icon: const Icon(Icons.check, size: 16),
                       label: Text(tr('closeRepair')),
                     ),
@@ -386,7 +419,7 @@ class _MaintenanceScreenState extends State<MaintenanceScreen>
           const Text('Motif de mise hors service:'),
           const SizedBox(height: 6),
           DropdownButtonFormField<String>(
-            value: reason,
+            initialValue: reason,
             items: ['Amorti / Vétuste', 'Accidenté / Irréparable'].map((r) => DropdownMenuItem(value: r, child: Text(r))).toList(),
             onChanged: (val) { if (val != null) reason = val; },
           ),

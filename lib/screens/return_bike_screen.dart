@@ -18,11 +18,10 @@ class _ReturnBikeScreenState extends State<ReturnBikeScreen>
   late TabController _tabController;
 
   final _cardIdController = TextEditingController(text: 'OCC-892');
-  String _selectedStationForOccasional = 'ST-03';
+  String? _selectedStationForOccasional;
   String _selectedBikeForOccasional = 'SF-1041';
 
   String _selectedDefectiveBike = 'SF-1042';
-  final _selectedStationForDefective = 'ST-01';
   String _selectedReplacementBike = 'SF-1015';
   final _diagnosticController = TextEditingController(
     text: 'Chaîne qui saute et bruit de frottement frein arrière.',
@@ -32,6 +31,8 @@ class _ReturnBikeScreenState extends State<ReturnBikeScreen>
   void initState() {
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
+    final stations = VeloSfDataService.instance.stations;
+    _selectedStationForOccasional = stations.isNotEmpty ? stations.first.id : null;
   }
 
   @override
@@ -58,6 +59,7 @@ class _ReturnBikeScreenState extends State<ReturnBikeScreen>
             ),
             child: TabBar(
               controller: _tabController,
+              isScrollable: MediaQuery.of(context).size.width < 600,
               indicatorColor: AppTheme.accentOrange,
               indicatorWeight: 3,
               labelColor: AppTheme.primaryBlue,
@@ -89,6 +91,10 @@ class _ReturnBikeScreenState extends State<ReturnBikeScreen>
   }
 
   Widget _buildOccasionalReturnTab(BuildContext context, String Function(String) tr, VeloSfDataService data) {
+    final safeStation = data.stations.any((s) => s.id == _selectedStationForOccasional)
+        ? _selectedStationForOccasional
+        : (data.stations.isNotEmpty ? data.stations.first.id : null);
+
     return SingleChildScrollView(
       padding: const EdgeInsets.all(20),
       child: Column(
@@ -134,7 +140,8 @@ class _ReturnBikeScreenState extends State<ReturnBikeScreen>
                   const Text('Vélo utilisé', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                   const SizedBox(height: 8),
                   DropdownButtonFormField<String>(
-                    value: _selectedBikeForOccasional,
+                    isExpanded: true,
+                    initialValue: _selectedBikeForOccasional,
                     items: data.bikes.map((b) => DropdownMenuItem(value: b.serialNumber, child: Text('${b.serialNumber} (${b.type} - ${b.color})'))).toList(),
                     onChanged: (val) { if (val != null) setState(() => _selectedBikeForOccasional = val); },
                     decoration: const InputDecoration(prefixIcon: Icon(Icons.pedal_bike)),
@@ -143,7 +150,8 @@ class _ReturnBikeScreenState extends State<ReturnBikeScreen>
                   Text(tr('returnStation'), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                   const SizedBox(height: 8),
                   DropdownButtonFormField<String>(
-                    value: _selectedStationForOccasional,
+                    isExpanded: true,
+                    initialValue: safeStation,
                     items: data.stations.map((s) => DropdownMenuItem(value: s.id, child: Text('${s.name} (${s.currentBikes}/${s.capacity})'))).toList(),
                     onChanged: (val) { if (val != null) setState(() => _selectedStationForOccasional = val); },
                     decoration: const InputDecoration(prefixIcon: Icon(Icons.location_on)),
@@ -153,7 +161,7 @@ class _ReturnBikeScreenState extends State<ReturnBikeScreen>
                     width: double.infinity,
                     child: ElevatedButton.icon(
                       style: ElevatedButton.styleFrom(backgroundColor: AppTheme.accentOrange, padding: const EdgeInsets.symmetric(vertical: 16)),
-                      onPressed: () {
+                      onPressed: safeStation == null ? null : () {
                         final cardErr = Validators.validateRequired(_cardIdController.text, "Le numéro de carte");
                         if (cardErr != null) {
                           ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(cardErr)));
@@ -162,7 +170,7 @@ class _ReturnBikeScreenState extends State<ReturnBikeScreen>
 
                         data.returnOccasionalBike(
                           bikeSerialNumber: _selectedBikeForOccasional,
-                          targetStationId: _selectedStationForOccasional,
+                          targetStationId: safeStation,
                           cardId: _cardIdController.text.trim(),
                         );
                         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(backgroundColor: AppTheme.successGreen, content: Text('Vélo restitué avec succès. Caution de 50 DT restituée !')));
@@ -210,7 +218,8 @@ class _ReturnBikeScreenState extends State<ReturnBikeScreen>
                   const Text('Vélo en cours (défectueux)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                   const SizedBox(height: 8),
                   DropdownButtonFormField<String>(
-                    value: _selectedDefectiveBike,
+                    isExpanded: true,
+                    initialValue: _selectedDefectiveBike,
                     items: data.bikes.map((b) => DropdownMenuItem(value: b.serialNumber, child: Text('${b.serialNumber} - ${b.type} (${b.color})'))).toList(),
                     onChanged: (val) { if (val != null) setState(() => _selectedDefectiveBike = val); },
                     decoration: const InputDecoration(prefixIcon: Icon(Icons.error_outline)),
@@ -223,7 +232,8 @@ class _ReturnBikeScreenState extends State<ReturnBikeScreen>
                   Text(tr('chooseReplacement'), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                   const SizedBox(height: 8),
                   DropdownButtonFormField<String>(
-                    value: _selectedReplacementBike,
+                    isExpanded: true,
+                    initialValue: _selectedReplacementBike,
                     items: data.bikes.where((b) => b.status == BikeStatus.disponible).map((b) => DropdownMenuItem(value: b.serialNumber, child: Text('${b.serialNumber} (${b.type} - ${b.color})'))).toList(),
                     onChanged: (val) { if (val != null) setState(() => _selectedReplacementBike = val); },
                     decoration: const InputDecoration(prefixIcon: Icon(Icons.sync)),
@@ -240,10 +250,11 @@ class _ReturnBikeScreenState extends State<ReturnBikeScreen>
                           return;
                         }
 
+                        final stationId = data.stations.isNotEmpty ? data.stations.first.id : '';
                         data.returnDefectiveBikeAndExchange(
                           defectiveBikeSerial: _selectedDefectiveBike,
                           replacementBikeSerial: _selectedReplacementBike,
-                          stationId: _selectedStationForDefective,
+                          stationId: stationId,
                           diagnostic: _diagnosticController.text.trim(),
                         );
                         ScaffoldMessenger.of(context).showSnackBar(SnackBar(backgroundColor: AppTheme.successGreen, content: Text(tr('defectReported'))));

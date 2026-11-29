@@ -1,4 +1,4 @@
-// File generated for VéloSf Firebase configuration.
+// File generated for VéloSf Firebase configuration (project: velosf-38739).
 // Supports Web, Android, iOS and fallback emulator configurations.
 import 'package:firebase_core/firebase_core.dart' show FirebaseOptions;
 import 'package:flutter/foundation.dart'
@@ -20,28 +20,28 @@ class DefaultFirebaseOptions {
   }
 
   static const FirebaseOptions web = FirebaseOptions(
-    apiKey: 'AIzaSyA_VeloSfWebApiKey2026Sfax',
-    appId: '1:1029384756:web:8dd2d88188a04541',
-    messagingSenderId: '1029384756',
-    projectId: 'velosf-sfax',
-    authDomain: 'velosf-sfax.firebaseapp.com',
-    storageBucket: 'velosf-sfax.appspot.com',
+    apiKey: 'AIzaSyC07Ik7aUcCbUAmBNLSfD5M-a3lLIZrjP0',
+    appId: '1:89290120001:web:766673c2f8942897a29fc0',
+    messagingSenderId: '89290120001',
+    projectId: 'velosf-38739',
+    authDomain: 'velosf-38739.firebaseapp.com',
+    storageBucket: 'velosf-38739.firebasestorage.app',
   );
 
   static const FirebaseOptions android = FirebaseOptions(
-    apiKey: 'AIzaSyB_VeloSfAndroidApiKey2026Sfax',
-    appId: '1:1029384756:android:8dd2d88188a04541',
-    messagingSenderId: '1029384756',
-    projectId: 'velosf-sfax',
-    storageBucket: 'velosf-sfax.appspot.com',
+    apiKey: 'AIzaSyC07Ik7aUcCbUAmBNLSfD5M-a3lLIZrjP0',
+    appId: '1:89290120001:android:766673c2f8942897a29fc0',
+    messagingSenderId: '89290120001',
+    projectId: 'velosf-38739',
+    storageBucket: 'velosf-38739.firebasestorage.app',
   );
 
   static const FirebaseOptions ios = FirebaseOptions(
-    apiKey: 'AIzaSyC_VeloSfIosApiKey2026Sfax',
-    appId: '1:1029384756:ios:8dd2d88188a04541',
-    messagingSenderId: '1029384756',
-    projectId: 'velosf-sfax',
-    storageBucket: 'velosf-sfax.appspot.com',
+    apiKey: 'AIzaSyC07Ik7aUcCbUAmBNLSfD5M-a3lLIZrjP0',
+    appId: '1:89290120001:ios:766673c2f8942897a29fc0',
+    messagingSenderId: '89290120001',
+    projectId: 'velosf-38739',
+    storageBucket: 'velosf-38739.firebasestorage.app',
     iosBundleId: 'com.example.velosf',
   );
 }

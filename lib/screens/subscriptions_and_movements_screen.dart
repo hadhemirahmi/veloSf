@@ -60,6 +60,7 @@ class _SubscriptionsAndMovementsScreenState extends State<SubscriptionsAndMoveme
             ),
             child: TabBar(
               controller: _tabController,
+              isScrollable: MediaQuery.of(context).size.width < 600,
               indicatorColor: AppTheme.accentOrange,
               indicatorWeight: 3,
               labelColor: AppTheme.primaryBlue,
@@ -114,7 +115,10 @@ class _SubscriptionsAndMovementsScreenState extends State<SubscriptionsAndMoveme
             padding: const EdgeInsets.all(16),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                Text(sub.fullName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                Expanded(
+                  child: Text(sub.fullName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                ),
+                const SizedBox(width: 8),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(color: statusColor.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(8)),
@@ -135,26 +139,35 @@ class _SubscriptionsAndMovementsScreenState extends State<SubscriptionsAndMoveme
                   child: Row(children: [
                     const Icon(Icons.credit_card, color: AppTheme.primaryBlue, size: 20),
                     const SizedBox(width: 8),
-                    Text('${tr('cardGeneratedNotice')}${sub.generatedCardNumber}', style: const TextStyle(fontWeight: FontWeight.bold, color: AppTheme.primaryBlue)),
+                    Expanded(
+                      child: Text('${tr('cardGeneratedNotice')}${sub.generatedCardNumber}', style: const TextStyle(fontWeight: FontWeight.bold, color: AppTheme.primaryBlue)),
+                    ),
                   ]),
                 ),
               ],
               if (sub.status == SubscriptionStatus.enAttente) ...[
                 const Divider(height: 20),
-                Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-                  OutlinedButton(
-                    style: OutlinedButton.styleFrom(foregroundColor: AppTheme.errorRed),
-                    onPressed: () => data.processSubscriptionApplication(sub.id, false),
-                    child: Text(tr('rejectRequest')),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Wrap(
+                    alignment: WrapAlignment.end,
+                    spacing: 12,
+                    runSpacing: 8,
+                    children: [
+                      OutlinedButton(
+                        style: OutlinedButton.styleFrom(foregroundColor: AppTheme.errorRed),
+                        onPressed: () => data.processSubscriptionApplication(sub.id, false),
+                        child: Text(tr('rejectRequest')),
+                      ),
+                      ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(backgroundColor: AppTheme.successGreen),
+                        onPressed: () => data.processSubscriptionApplication(sub.id, true),
+                        icon: const Icon(Icons.check, size: 18),
+                        label: Text(tr('acceptAndGenerateCard')),
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 12),
-                  ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(backgroundColor: AppTheme.successGreen),
-                    onPressed: () => data.processSubscriptionApplication(sub.id, true),
-                    icon: const Icon(Icons.check, size: 18),
-                    label: Text(tr('acceptAndGenerateCard')),
-                  ),
-                ]),
+                ),
               ],
             ]),
           ),
@@ -223,7 +236,7 @@ class _SubscriptionsAndMovementsScreenState extends State<SubscriptionsAndMoveme
                 ),
                 const SizedBox(height: 14),
                 DropdownButtonFormField<String>(
-                  value: _formula,
+                  initialValue: _formula,
                   decoration: InputDecoration(labelText: tr('formula'), prefixIcon: const Icon(Icons.card_membership)),
                   items: ['Mensuel - 35 DT', 'Annuel - 320 DT', 'Pass Journalier - 4 DT'].map((f) => DropdownMenuItem(value: f, child: Text(f))).toList(),
                   onChanged: (val) { if (val != null) setState(() => _formula = val); },
@@ -270,7 +283,8 @@ class _SubscriptionsAndMovementsScreenState extends State<SubscriptionsAndMoveme
           child: Padding(
             padding: const EdgeInsets.all(14),
             child: DropdownButtonFormField<String?>(
-              value: _selectedFilterStation,
+              isExpanded: true,
+              initialValue: _selectedFilterStation,
               decoration: InputDecoration(labelText: tr('selectStation'), prefixIcon: const Icon(Icons.filter_alt)),
               items: [
                 DropdownMenuItem<String?>(value: null, child: Text(tr('all'))),
@@ -286,7 +300,8 @@ class _SubscriptionsAndMovementsScreenState extends State<SubscriptionsAndMoveme
             itemCount: filtered.length,
             itemBuilder: (context, index) {
               final mov = filtered[index];
-              final station = data.stations.firstWhere((s) => s.id == mov.stationId, orElse: () => data.stations.first);
+              final stationMatches = data.stations.where((s) => s.id == mov.stationId);
+              final stationName = stationMatches.isNotEmpty ? stationMatches.first.name : mov.stationId;
               final isDeparture = mov.type.contains('Départ');
 
               return Card(
@@ -297,7 +312,7 @@ class _SubscriptionsAndMovementsScreenState extends State<SubscriptionsAndMoveme
                     child: Icon(isDeparture ? Icons.call_made : Icons.call_received, color: isDeparture ? AppTheme.accentOrange : AppTheme.successGreen),
                   ),
                   title: Text('Vélo #${mov.bikeSerialNumber} - ${mov.type}', style: const TextStyle(fontWeight: FontWeight.bold)),
-                  subtitle: Text('Station: ${station.name}\nUsager: ${mov.userIdentifier} (${mov.userType}) • ${mov.durationMinutes} min'),
+                  subtitle: Text('Station: $stationName\nUsager: ${mov.userIdentifier} (${mov.userType}) • ${mov.durationMinutes} min'),
                   trailing: Text('${mov.timestamp.hour.toString().padLeft(2, '0')}:${mov.timestamp.minute.toString().padLeft(2, '0')}', style: const TextStyle(fontWeight: FontWeight.bold, color: AppTheme.royalBlue)),
                 ),
               );

@@ -64,114 +64,38 @@ class VeloSfDataService extends ChangeNotifier {
   List<AppNotificationModel> get notifications => List.unmodifiable(_notifications);
   int get unreadNotificationsCount => _notifications.where((n) => !n.isRead).length;
 
+  /// Charge les stations et les demandes d'abonnement depuis Cloud Firestore.
+  /// Si Firestore est indisponible ou vide, les listes restent vides (pas de fausses données).
+  Future<void> loadFromFirestore() async {
+    if (!_firebase.isInitialized) return;
+    try {
+      final stationsRef = _firebase.stationsRef;
+      if (stationsRef != null) {
+        final stationsSnap = await stationsRef.get();
+        _stations.clear();
+        for (final doc in stationsSnap.docs) {
+          _stations.add(StationModel.fromMap(doc.data(), doc.id));
+        }
+      }
+
+      final subsRef = _firebase.subscriptionsRef;
+      if (subsRef != null) {
+        final subsSnap = await subsRef.get();
+        _subscriptions.clear();
+        for (final doc in subsSnap.docs) {
+          _subscriptions.add(SubscriptionApplicationModel.fromMap(doc.data(), doc.id));
+        }
+      }
+
+      notifyListeners();
+    } catch (e) {
+      debugPrint('Erreur lors du chargement depuis Firestore: $e');
+    }
+  }
+
   void _initSampleData() {
-    // Sfax Stations - Identiques à la maquette officielle
-    _stations.addAll([
-      StationModel(
-        id: 'ST-01',
-        name: 'Station 01 - Bab Diwan (Médina)',
-        address: 'Place des Martyrs, Porte de Bab Diwan',
-        capacity: 25,
-        latitude: 34.7350,
-        longitude: 10.7618,
-        currentBikes: 2,
-        code: 'SFX-001',
-        category: 'CENTRE HISTORIQUE',
-        brokenBikes: 1,
-        lastUpdate: 'Il y a 3 min',
-      ),
-      StationModel(
-        id: 'ST-04',
-        name: 'Station 04 - Sfax Gare Centrale',
-        address: 'Esplanade Habib Bourguiba, Parvis SNCFT',
-        capacity: 25,
-        latitude: 34.7405,
-        longitude: 10.7602,
-        currentBikes: 23,
-        code: 'SFX-004',
-        category: 'PÔLE MULTIMODAL',
-        brokenBikes: 0,
-        lastUpdate: 'Il y a 1 min',
-      ),
-      StationModel(
-        id: 'ST-07',
-        name: 'Station 07 - Moulinville Technopôle',
-        address: 'Av. 14 Janvier, Face Pôle Tertiaire',
-        capacity: 20,
-        latitude: 34.7480,
-        longitude: 10.7580,
-        currentBikes: 11,
-        code: 'SFX-007',
-        category: 'CITÉ ENTREPRISES',
-        brokenBikes: 0,
-        lastUpdate: 'Il y a 5 min',
-      ),
-      StationModel(
-        id: 'ST-09',
-        name: 'Station 09 - Sakiet Ezzit Univ.',
-        address: 'Route de Tunis Km 6, Entrée Faculté',
-        capacity: 25,
-        latitude: 34.8012,
-        longitude: 10.7715,
-        currentBikes: 22,
-        code: 'SFX-009',
-        category: 'CAMPUS NORD',
-        brokenBikes: 2,
-        lastUpdate: 'Il y a 2 min',
-      ),
-      StationModel(
-        id: 'ST-12',
-        name: 'Station 12 - Route Téniour Km 2',
-        address: 'Croisement Ceinture Bourguiba, Km 2',
-        capacity: 20,
-        latitude: 34.7560,
-        longitude: 10.7520,
-        currentBikes: 2,
-        code: 'SFX-012',
-        category: 'AXE RÉSIDENTIEL',
-        brokenBikes: 1,
-        lastUpdate: 'Il y a 4 min',
-      ),
-      StationModel(
-        id: 'ST-03',
-        name: 'Station 03 - Parc Touta',
-        address: 'Entrée Principale Parc Zoologique Touta',
-        capacity: 20,
-        latitude: 34.7380,
-        longitude: 10.7490,
-        currentBikes: 12,
-        code: 'SFX-003',
-        category: 'ZONE LOISIRS',
-        brokenBikes: 0,
-        lastUpdate: 'Il y a 6 min',
-      ),
-      StationModel(
-        id: 'ST-06',
-        name: 'Station 06 - CHU Bourguiba',
-        address: 'Route El Ain Km 0.5, Accès Principal',
-        capacity: 30,
-        latitude: 34.7450,
-        longitude: 10.7480,
-        currentBikes: 15,
-        code: 'SFX-006',
-        category: 'SANTÉ & URGENCES',
-        brokenBikes: 1,
-        lastUpdate: 'Il y a 5 min',
-      ),
-      StationModel(
-        id: 'ST-08',
-        name: 'Station 08 - Marina & Port',
-        address: 'Boulevard des Martyrs du Port',
-        capacity: 20,
-        latitude: 34.7290,
-        longitude: 10.7670,
-        currentBikes: 9,
-        code: 'SFX-008',
-        category: 'FRONT DE MER',
-        brokenBikes: 0,
-        lastUpdate: 'Il y a 10 min',
-      ),
-    ]);
+    // Les stations et demandes d'abonnement sont chargées depuis Firestore via loadFromFirestore().
+    // Aucune donnée de démonstration n'est initialisée ici.
 
     // Initial Bikes
     _bikes.addAll([
@@ -262,7 +186,7 @@ class VeloSfDataService extends ChangeNotifier {
         id: 'RT-101',
         name: 'Axe Bab Diwan → Technopôle Sakiet Ezzit',
         sourceStationId: 'ST-03',
-        destStationId: 'ST-02',
+        destStationId: 'ST-04',
         truckId: 'TR-01',
         distanceKm: 8.5,
         estimatedMinutes: 25,
@@ -279,7 +203,7 @@ class VeloSfDataService extends ChangeNotifier {
       RouteModel(
         id: 'RT-103',
         name: 'Boucle Port de Pêche → CHU Bourguiba',
-        sourceStationId: 'ST-05',
+        sourceStationId: 'ST-07',
         destStationId: 'ST-04',
         truckId: 'TR-03',
         distanceKm: 5.2,
@@ -346,43 +270,7 @@ class VeloSfDataService extends ChangeNotifier {
       ),
     ]);
 
-    // Initial Subscriptions
-    _subscriptions.addAll([
-      SubscriptionApplicationModel(
-        id: 'SUB-0258',
-        fullName: 'Abraira Dabez',
-        cin: '501037650',
-        email: 'abraira@velosf.tn',
-        phone: '+216 98 123 456',
-        formula: 'Mensuel - 35 DT',
-        desiredPin: '1234',
-        applicationDate: DateTime.now().subtract(const Duration(days: 1)),
-        status: SubscriptionStatus.enAttente,
-      ),
-      SubscriptionApplicationModel(
-        id: 'SUB-0259',
-        fullName: 'Mariem Ghribi',
-        cin: '09876543',
-        email: 'mariem.ghribi@email.tn',
-        phone: '+216 20 123 456',
-        formula: 'Mensuel - 35 DT',
-        desiredPin: '4321',
-        applicationDate: DateTime.now().subtract(const Duration(days: 2)),
-        status: SubscriptionStatus.acceptee,
-        generatedCardNumber: 'VS-2026-0481',
-      ),
-      SubscriptionApplicationModel(
-        id: 'SUB-0260',
-        fullName: 'Sami Ben Ali',
-        cin: '07123987',
-        email: 'sami.ba@gmail.com',
-        phone: '+216 25 789 654',
-        formula: 'Annuel - 320 DT',
-        desiredPin: '9988',
-        applicationDate: DateTime.now().subtract(const Duration(days: 3)),
-        status: SubscriptionStatus.enAttente,
-      ),
-    ]);
+    // Les demandes d'abonnement sont chargées depuis Firestore via loadFromFirestore().
 
     // Initial Movements
     _movements.addAll([
@@ -773,8 +661,8 @@ class VeloSfDataService extends ChangeNotifier {
     );
 
     addNotification(
-      title: 'Nouvelle location Abonné ($veloSerialNumber)',
-      message: 'Vélo $veloSerialNumber déverrouillé par la carte $userIdentifier.',
+      title: 'Pass Occasionnel activé ($veloSerialNumber)',
+      message: 'Vélo $veloSerialNumber déverrouillé par $prenom $nom ($carteNum).',
       type: NotificationType.info,
       routeTarget: '/rental',
     );
@@ -1180,7 +1068,79 @@ class VeloSfDataService extends ChangeNotifier {
       } else {
         _subscriptions[subIndex].status = SubscriptionStatus.refusee;
       }
+      _firebase.saveSubscription(_subscriptions[subIndex]);
       notifyListeners();
     }
+  }
+
+  // ==========================================
+  // GESTION DES STATIONS (Responsable / Admin)
+  // ==========================================
+
+  void addStation({
+    required String name,
+    required String address,
+    required int capacity,
+    required int currentBikes,
+    String? code,
+    String category = 'CENTRE VILLE',
+  }) {
+    final id = 'ST-${(_stations.length + 13).toString().padLeft(2, '0')}';
+    final station = StationModel(
+      id: id,
+      name: name.trim(),
+      address: address.trim(),
+      capacity: capacity,
+      latitude: 34.7400 + (_stations.length * 0.004),
+      longitude: 10.7600 + (_stations.length * 0.003),
+      currentBikes: currentBikes.clamp(0, capacity),
+      code: (code != null && code.trim().isNotEmpty) ? code.trim() : 'SFX-${100 + _stations.length}',
+      category: category.trim().isEmpty ? 'CENTRE VILLE' : category.trim(),
+      lastUpdate: 'À l\'instant',
+    );
+    _stations.insert(0, station);
+    _firebase.saveStation(station);
+    addNotification(
+      title: 'Nouvelle station ajoutée',
+      message: '${station.name} ($capacity places) ajoutée au réseau.',
+      type: NotificationType.success,
+      routeTarget: '/stations',
+    );
+    notifyListeners();
+  }
+
+  void updateStation({
+    required String id,
+    required String name,
+    required String address,
+    required int capacity,
+    required int currentBikes,
+    String? category,
+  }) {
+    final idx = _stations.indexWhere((s) => s.id == id);
+    if (idx == -1) return;
+    final old = _stations[idx];
+    final updated = StationModel(
+      id: old.id,
+      name: name.trim(),
+      address: address.trim(),
+      capacity: capacity,
+      latitude: old.latitude,
+      longitude: old.longitude,
+      currentBikes: currentBikes.clamp(0, capacity),
+      code: old.code,
+      category: category ?? old.category,
+      brokenBikes: old.brokenBikes,
+      lastUpdate: 'À l\'instant',
+    );
+    _stations[idx] = updated;
+    _firebase.saveStation(updated);
+    notifyListeners();
+  }
+
+  void deleteStation(String id) {
+    _stations.removeWhere((s) => s.id == id);
+    _firebase.deleteStation(id);
+    notifyListeners();
   }
 }

@@ -5,7 +5,6 @@ import '../../models/fournisseur_model.dart';
 import '../../services/velo_service.dart';
 import '../../services/station_service.dart';
 import '../../services/fournisseur_service.dart';
-import '../../widgets/app_navbar.dart';
 import '../../widgets/app_shell.dart';
 import '../../utils/validators.dart';
 
@@ -103,7 +102,7 @@ class _GestionVelosScreenState extends State<GestionVelosScreen> {
                           style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
                       const SizedBox(height: 6),
                       DropdownButtonFormField<String>(
-                        value: typeController.text,
+                        initialValue: typeController.text,
                         items: const [
                           DropdownMenuItem(value: 'Ville', child: Text('Ville')),
                           DropdownMenuItem(value: 'VTT', child: Text('VTT')),
@@ -132,7 +131,7 @@ class _GestionVelosScreenState extends State<GestionVelosScreen> {
                               style: TextStyle(color: Colors.red, fontSize: 12),
                             )
                           : DropdownButtonFormField<String>(
-                              value: selectedFournisseurId,
+                              initialValue: selectedFournisseurId,
                               items: _fournisseurs.map((f) {
                                 return DropdownMenuItem(
                                   value: f.id,
@@ -159,7 +158,7 @@ class _GestionVelosScreenState extends State<GestionVelosScreen> {
                               style: TextStyle(color: Colors.orange, fontSize: 12),
                             )
                           : DropdownButtonFormField<String>(
-                              value: selectedStationId,
+                              initialValue: selectedStationId,
                               items: _stations.map((s) {
                                 return DropdownMenuItem(
                                   value: s.id,
@@ -303,7 +302,7 @@ class _GestionVelosScreenState extends State<GestionVelosScreen> {
                       ),
                       const SizedBox(height: 12),
                       DropdownButtonFormField<String>(
-                        value: selectedType,
+                        initialValue: selectedType,
                         items: const [
                           DropdownMenuItem(value: 'Ville', child: Text('Ville')),
                           DropdownMenuItem(value: 'VTT', child: Text('VTT')),
@@ -320,7 +319,7 @@ class _GestionVelosScreenState extends State<GestionVelosScreen> {
                       ),
                       const SizedBox(height: 12),
                       DropdownButtonFormField<String>(
-                        value: selectedEtat,
+                        initialValue: selectedEtat,
                         items: const [
                           DropdownMenuItem(
                               value: 'disponible', child: Text('disponible')),
@@ -340,7 +339,7 @@ class _GestionVelosScreenState extends State<GestionVelosScreen> {
                       ),
                       const SizedBox(height: 12),
                       DropdownButtonFormField<String>(
-                        value: selectedStationId.isNotEmpty &&
+                        initialValue: selectedStationId.isNotEmpty &&
                                 _stations.any((s) => s.id == selectedStationId)
                             ? selectedStationId
                             : (_stations.isNotEmpty ? _stations.first.id : null),
@@ -591,10 +590,11 @@ class _GestionVelosScreenState extends State<GestionVelosScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isMobile = MediaQuery.of(context).size.width < 600;
     return AppShell(
       activeRoute: '/velos',
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(28.0),
+        padding: EdgeInsets.all(isMobile ? 12.0 : 24.0),
         child: Container(
           decoration: BoxDecoration(
             color: Colors.white,
@@ -608,20 +608,23 @@ class _GestionVelosScreenState extends State<GestionVelosScreen> {
               ),
             ],
           ),
-          padding: const EdgeInsets.all(24.0),
+          padding: EdgeInsets.all(isMobile ? 16.0 : 24.0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // En-tête conforme Figure 3.3 & 3.12
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              // En-tête conforme Figure 3.3 & 3.12 (Responsive)
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 12,
+                runSpacing: 8,
                 children: [
                   const Text(
                     'Gestion des vélos',
                     style: TextStyle(
                       fontSize: 22,
                       fontWeight: FontWeight.bold,
-                      color: Color(0xFF1B365D),
+                      color: Color(0xFF0F2A5C),
                     ),
                   ),
                   TextButton.icon(
@@ -668,8 +671,8 @@ class _GestionVelosScreenState extends State<GestionVelosScreen> {
                     );
                   }
 
-                  return SizedBox(
-                    width: double.infinity,
+                  return SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
                     child: DataTable(
                       headingRowColor: WidgetStateProperty.all(
                         const Color(0xFFF1F5F9),
@@ -840,7 +843,7 @@ class _GestionVelosScreenState extends State<GestionVelosScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.12),
+        color: color.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(4),
         border: Border.all(color: color.withValues(alpha: 0.4)),
       ),

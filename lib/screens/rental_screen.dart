@@ -49,6 +49,7 @@ class _RentalScreenState extends State<RentalScreen> with SingleTickerProviderSt
             ),
             child: TabBar(
               controller: _tabController,
+              isScrollable: MediaQuery.of(context).size.width < 600,
               indicatorColor: AppTheme.accentOrange,
               indicatorWeight: 3.5,
               labelColor: AppTheme.primaryBlue,
@@ -57,15 +58,15 @@ class _RentalScreenState extends State<RentalScreen> with SingleTickerProviderSt
               tabs: [
                 Tab(
                   icon: const Icon(Icons.badge_outlined),
-                  text: AppTranslations.t(context, 'rentalSubscriberTab'),
+                  text: LocalizationService.instance.tr('rentalSubscriberTab'),
                 ),
                 Tab(
                   icon: const Icon(Icons.confirmation_number_outlined),
-                  text: AppTranslations.t(context, 'rentalOccasionalTab'),
+                  text: LocalizationService.instance.tr('rentalOccasionalTab'),
                 ),
                 Tab(
                   icon: const Icon(Icons.near_me_outlined),
-                  text: AppTranslations.t(context, 'rentalDepositTab'),
+                  text: LocalizationService.instance.tr('rentalDepositTab'),
                 ),
               ],
             ),
@@ -209,7 +210,7 @@ class _AbonneRentalTabState extends State<_AbonneRentalTab> {
       child: Form(
         key: _formKey,
         child: Column(
-          crossAxisAlignment: CrossColors.stretch,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             // Header card
             _buildInfoCard(
@@ -802,7 +803,7 @@ class _OccasionnelRentalTabState extends State<_OccasionnelRentalTab> {
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
-                      value: _modePaiement,
+                      initialValue: _modePaiement,
                       decoration: const InputDecoration(
                         labelText: "Mode de règlement",
                         filled: true,
@@ -877,14 +878,17 @@ class _OccasionnelRentalTabState extends State<_OccasionnelRentalTab> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: isTotal ? 14 : 13,
-            fontWeight: isTotal ? FontWeight.bold : FontWeight.w500,
-            color: isTotal ? AppTheme.royalBlue : Colors.black87,
+        Expanded(
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: isTotal ? 14 : 13,
+              fontWeight: isTotal ? FontWeight.bold : FontWeight.w500,
+              color: isTotal ? AppTheme.royalBlue : Colors.black87,
+            ),
           ),
         ),
+        const SizedBox(width: 8),
         Text(
           amount,
           style: TextStyle(
@@ -1033,7 +1037,7 @@ class _DepotVeloTabState extends State<_DepotVeloTab> {
                     )
                   else
                     DropdownButtonFormField<String>(
-                      value: _selectedLocationId ?? (activeLocations.isNotEmpty ? activeLocations.first.id : null),
+                      initialValue: _selectedLocationId ?? (activeLocations.isNotEmpty ? activeLocations.first.id : null),
                       decoration: const InputDecoration(
                         labelText: "Location active",
                         border: OutlineInputBorder(),
@@ -1065,10 +1069,13 @@ class _DepotVeloTabState extends State<_DepotVeloTab> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text(
-                        "Stations avec bornes libres",
-                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                      const Expanded(
+                        child: Text(
+                          "Stations avec bornes libres",
+                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                        ),
                       ),
+                      const SizedBox(width: 8),
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                         decoration: BoxDecoration(

@@ -19,7 +19,7 @@ class _RoutesAndMissionsScreenState extends State<RoutesAndMissionsScreen>
 
   final _routeNameController = TextEditingController(text: 'Boucle Axe Médina - Gare Centrale');
   String _sourceStation = 'ST-01';
-  String _destStation = 'ST-02';
+  String _destStation = 'ST-04';
   String _assignedTruck = 'TR-01';
   final _distanceController = TextEditingController(text: '6.5');
   final _timeController = TextEditingController(text: '22');
@@ -48,7 +48,6 @@ class _RoutesAndMissionsScreenState extends State<RoutesAndMissionsScreen>
   @override
   Widget build(BuildContext context) {
     final tr = LocalizationService.instance.tr;
-    final isRtl = LocalizationService.instance.isRTL;
     final data = VeloSfDataService.instance;
 
     return AppShell(
@@ -62,6 +61,7 @@ class _RoutesAndMissionsScreenState extends State<RoutesAndMissionsScreen>
             ),
             child: TabBar(
               controller: _tabController,
+              isScrollable: MediaQuery.of(context).size.width < 600,
               indicatorColor: AppTheme.accentOrange,
               indicatorWeight: 3,
               labelColor: AppTheme.primaryBlue,
@@ -100,15 +100,21 @@ class _RoutesAndMissionsScreenState extends State<RoutesAndMissionsScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-            Text(tr('missionsTitle'), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppTheme.primaryBlue)),
-            ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(backgroundColor: AppTheme.accentOrange),
-              onPressed: () => _showCreateMissionDialog(context, tr, data),
-              icon: const Icon(Icons.add, size: 18),
-              label: Text(tr('createMission')),
-            ),
-          ]),
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 8,
+            children: [
+              Text(tr('missionsTitle'), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppTheme.primaryBlue)),
+              ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(backgroundColor: AppTheme.accentOrange),
+                onPressed: () => _showCreateMissionDialog(context, tr, data),
+                icon: const Icon(Icons.add, size: 18),
+                label: Text(tr('createMission')),
+              ),
+            ],
+          ),
           const SizedBox(height: 16),
           ...data.missions.map((mission) {
             final route = data.routes.firstWhere((r) => r.id == mission.routeId, orElse: () => data.routes.first);
@@ -142,17 +148,17 @@ class _RoutesAndMissionsScreenState extends State<RoutesAndMissionsScreen>
                   Row(children: [
                     const Icon(Icons.local_shipping_outlined, size: 18, color: AppTheme.textMuted),
                     const SizedBox(width: 8),
-                    Text('${truck.modelName} (${truck.plateNumber})', style: const TextStyle(color: AppTheme.textMuted)),
+                    Expanded(child: Text('${truck.modelName} (${truck.plateNumber})', style: const TextStyle(color: AppTheme.textMuted))),
                   ]),
                   const SizedBox(height: 6),
                   Row(children: [
                     const Icon(Icons.person_outline, size: 18, color: AppTheme.textMuted),
                     const SizedBox(width: 8),
-                    Text('Technicien: ${mission.technicianName}', style: const TextStyle(color: AppTheme.textMuted)),
+                    Expanded(child: Text('Technicien: ${mission.technicianName}', style: const TextStyle(color: AppTheme.textMuted))),
                   ]),
                   const Divider(height: 20),
                   Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                    Text('Vélos transférés: ${mission.bikesMoved}', style: const TextStyle(fontWeight: FontWeight.bold, color: AppTheme.royalBlue)),
+                    Expanded(child: Text('Vélos transférés: ${mission.bikesMoved}', style: const TextStyle(fontWeight: FontWeight.bold, color: AppTheme.royalBlue))),
                     if (mission.status == MissionStatus.affectee)
                       ElevatedButton.icon(
                         style: ElevatedButton.styleFrom(backgroundColor: AppTheme.royalBlue),
@@ -186,15 +192,17 @@ class _RoutesAndMissionsScreenState extends State<RoutesAndMissionsScreen>
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Text("Choisir l'itinéraire"),
             DropdownButtonFormField<String>(
-              value: _missionRoute,
-              items: data.routes.map((r) => DropdownMenuItem(value: r.id, child: Text(r.name))).toList(),
+              isExpanded: true,
+              initialValue: _missionRoute,
+              items: data.routes.map((r) => DropdownMenuItem(value: r.id, child: Text(r.name, overflow: TextOverflow.ellipsis))).toList(),
               onChanged: (val) { if (val != null) _missionRoute = val; },
             ),
             const SizedBox(height: 12),
             const Text('Camion affecté'),
             DropdownButtonFormField<String>(
-              value: _missionTruck,
-              items: data.trucks.map((t) => DropdownMenuItem(value: t.id, child: Text('${t.modelName} (${t.capacity} pl.)'))).toList(),
+              isExpanded: true,
+              initialValue: _missionTruck,
+              items: data.trucks.map((t) => DropdownMenuItem(value: t.id, child: Text('${t.modelName} (${t.capacity} pl.)', overflow: TextOverflow.ellipsis))).toList(),
               onChanged: (val) { if (val != null) _missionTruck = val; },
             ),
             const SizedBox(height: 12),
@@ -203,8 +211,9 @@ class _RoutesAndMissionsScreenState extends State<RoutesAndMissionsScreen>
             const SizedBox(height: 12),
             const Text('Type de mission'),
             DropdownButtonFormField<String>(
-              value: _missionType,
-              items: ['Rééquilibrage des stations', 'Rapatriement pour réparation'].map((t) => DropdownMenuItem(value: t, child: Text(t))).toList(),
+              isExpanded: true,
+              initialValue: _missionType,
+              items: ['Rééquilibrage des stations', 'Rapatriement pour réparation'].map((t) => DropdownMenuItem(value: t, child: Text(t, overflow: TextOverflow.ellipsis))).toList(),
               onChanged: (val) { if (val != null) _missionType = val; },
             ),
           ]),
@@ -214,7 +223,17 @@ class _RoutesAndMissionsScreenState extends State<RoutesAndMissionsScreen>
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: AppTheme.accentOrange),
             onPressed: () {
-              data.assignMission(routeId: _missionRoute, truckId: _missionTruck, technicianName: _missionTechController.text, type: _missionType);
+              final techErr = Validators.validateRequired(_missionTechController.text, "Le nom du technicien");
+              if (techErr != null) {
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(techErr)));
+                return;
+              }
+              data.assignMission(
+                routeId: _missionRoute,
+                truckId: _missionTruck,
+                technicianName: _missionTechController.text.trim(),
+                type: _missionType,
+              );
               Navigator.pop(ctx);
             },
             child: Text(tr('confirm')),
@@ -261,15 +280,21 @@ class _RoutesAndMissionsScreenState extends State<RoutesAndMissionsScreen>
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-          Text(tr('routesTitle'), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppTheme.primaryBlue)),
-          ElevatedButton.icon(
-            style: ElevatedButton.styleFrom(backgroundColor: AppTheme.primaryBlue),
-            onPressed: () => _showAddRouteDialog(context, tr, data),
-            icon: const Icon(Icons.add, size: 18),
-            label: Text(tr('createRoute')),
-          ),
-        ]),
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 12,
+          runSpacing: 8,
+          children: [
+            Text(tr('routesTitle'), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppTheme.primaryBlue)),
+            ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(backgroundColor: AppTheme.primaryBlue),
+              onPressed: () => _showAddRouteDialog(context, tr, data),
+              icon: const Icon(Icons.add, size: 18),
+              label: Text(tr('createRoute')),
+            ),
+          ],
+        ),
         const SizedBox(height: 16),
         ...data.routes.map((route) {
           final srcStation = data.stations.firstWhere((s) => s.id == route.sourceStationId, orElse: () => data.stations.first);
@@ -291,6 +316,19 @@ class _RoutesAndMissionsScreenState extends State<RoutesAndMissionsScreen>
   }
 
   void _showAddRouteDialog(BuildContext context, String Function(String) tr, VeloSfDataService data) {
+    final safeSource = data.stations.any((s) => s.id == _sourceStation)
+        ? _sourceStation
+        : (data.stations.isNotEmpty ? data.stations.first.id : null);
+    final safeDest = data.stations.any((s) => s.id == _destStation)
+        ? _destStation
+        : (data.stations.length > 1 ? data.stations[1].id : safeSource);
+    final safeTruck = data.trucks.any((t) => t.id == _assignedTruck)
+        ? _assignedTruck
+        : (data.trucks.isNotEmpty ? data.trucks.first.id : null);
+    if (safeSource != null) _sourceStation = safeSource;
+    if (safeDest != null) _destStation = safeDest;
+    if (safeTruck != null) _assignedTruck = safeTruck;
+
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -299,11 +337,29 @@ class _RoutesAndMissionsScreenState extends State<RoutesAndMissionsScreen>
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             TextField(controller: _routeNameController, decoration: const InputDecoration(labelText: "Nom de l'itinéraire")),
             const SizedBox(height: 12),
-            DropdownButtonFormField<String>(value: _sourceStation, decoration: InputDecoration(labelText: tr('sourceStation')), items: data.stations.map((s) => DropdownMenuItem(value: s.id, child: Text(s.name))).toList(), onChanged: (val) { if (val != null) _sourceStation = val; }),
+            DropdownButtonFormField<String>(
+              isExpanded: true,
+              initialValue: safeSource,
+              decoration: InputDecoration(labelText: tr('sourceStation')),
+              items: data.stations.map((s) => DropdownMenuItem(value: s.id, child: Text(s.name, overflow: TextOverflow.ellipsis))).toList(),
+              onChanged: (val) { if (val != null) _sourceStation = val; },
+            ),
             const SizedBox(height: 12),
-            DropdownButtonFormField<String>(value: _destStation, decoration: InputDecoration(labelText: tr('destStation')), items: data.stations.map((s) => DropdownMenuItem(value: s.id, child: Text(s.name))).toList(), onChanged: (val) { if (val != null) _destStation = val; }),
+            DropdownButtonFormField<String>(
+              isExpanded: true,
+              initialValue: safeDest,
+              decoration: InputDecoration(labelText: tr('destStation')),
+              items: data.stations.map((s) => DropdownMenuItem(value: s.id, child: Text(s.name, overflow: TextOverflow.ellipsis))).toList(),
+              onChanged: (val) { if (val != null) _destStation = val; },
+            ),
             const SizedBox(height: 12),
-            DropdownButtonFormField<String>(value: _assignedTruck, decoration: InputDecoration(labelText: tr('truckAssigned')), items: data.trucks.map((t) => DropdownMenuItem(value: t.id, child: Text(t.modelName))).toList(), onChanged: (val) { if (val != null) _assignedTruck = val; }),
+            DropdownButtonFormField<String>(
+              isExpanded: true,
+              initialValue: safeTruck,
+              decoration: InputDecoration(labelText: tr('truckAssigned')),
+              items: data.trucks.map((t) => DropdownMenuItem(value: t.id, child: Text(t.modelName, overflow: TextOverflow.ellipsis))).toList(),
+              onChanged: (val) { if (val != null) _assignedTruck = val; },
+            ),
             const SizedBox(height: 12),
             TextField(controller: _distanceController, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Distance (km)')),
           ]),

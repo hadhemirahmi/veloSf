@@ -13,6 +13,7 @@ class PrefsService {
   static const String keyRememberLogin = 'velosf_remember_login';
   static const String keySelectedStation = 'velosf_selected_station';
   static const String keyJwtToken = 'velosf_jwt_token';
+  static const String keyHasSeenOnboarding = 'velosf_has_seen_onboarding';
 
   Future<void> init() async {
     try {
@@ -84,6 +85,16 @@ class PrefsService {
       return await _prefs!.remove(keyJwtToken);
     }
     return await _prefs!.setString(keyJwtToken, token);
+  }
+
+  // --- Onboarding mobile ---
+  bool hasSeenOnboarding() {
+    return _prefs?.getBool(keyHasSeenOnboarding) ?? false;
+  }
+
+  Future<bool> setHasSeenOnboarding(bool value) async {
+    if (_prefs == null) return false;
+    return await _prefs!.setBool(keyHasSeenOnboarding, value);
   }
 
   // --- Effacer les préférences (déconnexion) ---

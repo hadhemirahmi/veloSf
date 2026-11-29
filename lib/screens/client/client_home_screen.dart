@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../l10n/app_translations.dart';
 import '../../services/auth_service.dart';
-import '../../theme/app_theme.dart';
 import '../../widgets/velosf_logo.dart';
 import '../../widgets/notification_center.dart';
+import '../../widgets/android_nav_widgets.dart';
 
 class ClientHomeScreen extends StatefulWidget {
   const ClientHomeScreen({super.key});
@@ -15,7 +15,20 @@ class ClientHomeScreen extends StatefulWidget {
 
 class _ClientHomeScreenState extends State<ClientHomeScreen> {
   final TextEditingController _stationSearchController = TextEditingController();
-  final List<bool> _faqExpanded = [false, false, false, false];
+  final GlobalKey _howItWorksKey = GlobalKey();
+  final GlobalKey _pricingKey = GlobalKey();
+  final GlobalKey _faqKey = GlobalKey();
+
+  void _scrollTo(GlobalKey key) {
+    final ctx = key.currentContext;
+    if (ctx != null) {
+      Scrollable.ensureVisible(
+        ctx,
+        duration: const Duration(milliseconds: 450),
+        curve: Curves.easeInOut,
+      );
+    }
+  }
 
   @override
   void dispose() {
@@ -33,14 +46,23 @@ class _ClientHomeScreenState extends State<ClientHomeScreen> {
       textDirection: loc.isRTL ? TextDirection.rtl : TextDirection.ltr,
       child: Scaffold(
         backgroundColor: Colors.white,
-        body: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // ==========================================
-              // 1. TOP NAVBAR (Image 2)
-              // ==========================================
-              _buildPublicNavbar(context, auth, isWide),
+        bottomNavigationBar: isAndroidPlatform
+            ? const AndroidBottomNav(activeRoute: '/client')
+            : null,
+        body: Column(
+          children: [
+            if (isAndroidPlatform)
+              const AndroidMobileHeader(activeRoute: '/client'),
+            Expanded(
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // ==========================================
+                    // 1. TOP NAVBAR (Web/Desktop uniquement)
+                    // ==========================================
+                    if (!isAndroidPlatform)
+                      _buildPublicNavbar(context, auth, isWide),
 
               // ==========================================
               // 2. HERO SECTION
@@ -60,7 +82,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen> {
               // ==========================================
               // 5. HOW IT WORKS (Comment ça marche ?)
               // ==========================================
-              _buildHowItWorksSection(isWide),
+              KeyedSubtree(key: _howItWorksKey, child: _buildHowItWorksSection(isWide)),
 
               // ==========================================
               // 6. DARK NAVY IMPACT BANNER
@@ -70,29 +92,35 @@ class _ClientHomeScreenState extends State<ClientHomeScreen> {
               // ==========================================
               // 7. PRICING SECTION (Formules claires)
               // ==========================================
-              _buildPricingSection(context, isWide),
+              KeyedSubtree(key: _pricingKey, child: _buildPricingSection(context, isWide)),
 
               // ==========================================
               // 8. FAQ ACCORDION (Tout savoir sur VÉLOSF)
               // ==========================================
-              _buildFaqSection(isWide),
+              KeyedSubtree(key: _faqKey, child: _buildFaqSection(isWide)),
 
               // ==========================================
               // 9. COMPREHENSIVE FOOTER
               // ==========================================
-              _buildFooter(context, isWide),
-            ],
-          ),
+                    _buildFooter(context, isWide),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 
-  // --- 1. Top Navbar ---
+  // --- 1. Top Navbar (Responsive) ---
   Widget _buildPublicNavbar(BuildContext context, AuthService auth, bool isWide) {
+    final screenW = MediaQuery.of(context).size.width;
+    final isMobile = screenW < 600;
+
     return Container(
       height: 70,
-      padding: EdgeInsets.symmetric(horizontal: isWide ? 48 : 20),
+      padding: EdgeInsets.symmetric(horizontal: isWide ? 48 : (isMobile ? 12 : 20)),
       decoration: const BoxDecoration(
         color: Colors.white,
         border: Border(bottom: BorderSide(color: Color(0xFFF1F5F9), width: 1.5)),
@@ -102,36 +130,39 @@ class _ClientHomeScreenState extends State<ClientHomeScreen> {
           // Brand Logo officiel
           InkWell(
             onTap: () => Navigator.pushNamed(context, '/'),
-            child: const VeloSfLogo(size: 34),
+            child: VeloSfLogo(size: isMobile ? 26 : 34, showSubtitle: !isMobile),
           ),
           const Spacer(),
 
           if (isWide) ...[
-            _navLink("Comment ça marche", () => {}),
+            _navLink("Comment ça marche", () => _scrollTo(_howItWorksKey)),
             const SizedBox(width: 24),
-            _navLink("Nos offres", () => {}),
+            _navLink("Nos offres", () => _scrollTo(_pricingKey)),
             const SizedBox(width: 24),
             _navLink("Nos stations", () => Navigator.pushNamed(context, '/stations')),
             const SizedBox(width: 24),
-            _navLink("Questions fréquentes", () => {}),
-            const SizedBox(width: 32),
+            _navLink("Questions fréquentes", () => _scrollTo(_faqKey)),
+            const SizedBox(width: 28),
           ],
 
           // Notifications
           const NotificationBellButton(),
-          const SizedBox(width: 6),
+          SizedBox(width: isMobile ? 2 : 6),
 
           // Connexion / Profil
           if (auth.isAuthenticated)
             TextButton.icon(
-              icon: const Icon(Icons.account_circle, color: Color(0xFF0F2A5C)),
+              style: TextButton.styleFrom(
+                padding: EdgeInsets.symmetric(horizontal: isMobile ? 6 : 12),
+              ),
+              icon: const Icon(Icons.account_circle, color: Color(0xFF0F2A5C), size: 20),
               label: Text(
-                auth.currentUser?.prenom ?? "Mon Espace",
-                style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF0F2A5C)),
+                isMobile ? "Espace" : (auth.currentUser?.prenom ?? "Mon Espace"),
+                style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF0F2A5C), fontSize: 12.5),
               ),
               onPressed: () => Navigator.pushNamed(context, '/stations'),
             )
-          else
+          else if (!isMobile)
             TextButton(
               onPressed: () => Navigator.pushNamed(context, '/login'),
               child: const Text(
@@ -139,21 +170,21 @@ class _ClientHomeScreenState extends State<ClientHomeScreen> {
                 style: TextStyle(fontWeight: FontWeight.w600, color: Color(0xFF0F2A5C)),
               ),
             ),
-          const SizedBox(width: 12),
+          SizedBox(width: isMobile ? 4 : 12),
 
           // Bouton Créer mon compte / Louer
           ElevatedButton(
             style: ElevatedButton.styleFrom(
               backgroundColor: const Color(0xFFEA6A10),
               foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+              padding: EdgeInsets.symmetric(horizontal: isMobile ? 12 : 18, vertical: 10),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
               elevation: 0,
             ),
             onPressed: () => Navigator.pushNamed(context, '/rental'),
-            child: const Text(
-              "Créer mon compte",
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+            child: Text(
+              isMobile ? "Louer" : "Créer mon compte",
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5),
             ),
           ),
         ],
@@ -323,7 +354,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen> {
             "Comment ça marche ?",
             style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold),
           ),
-          onPressed: () {},
+          onPressed: () => _scrollTo(_howItWorksKey),
         ),
         const SizedBox(height: 16),
 
@@ -530,8 +561,64 @@ class _ClientHomeScreenState extends State<ClientHomeScreen> {
     );
   }
 
-  // --- 4. Departure Search Bar ---
+  // --- 4. Departure Search Bar (Responsive) ---
   Widget _buildDepartureSearchBar(BuildContext context, bool isWide) {
+    final searchField = Container(
+      height: 44,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: const Color(0xFFCBD5E1)),
+      ),
+      child: Row(
+        children: [
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 10),
+            child: Icon(Icons.search, size: 18, color: Color(0xFF94A3B8)),
+          ),
+          Expanded(
+            child: TextField(
+              controller: _stationSearchController,
+              style: const TextStyle(fontSize: 12.5),
+              decoration: const InputDecoration(
+                hintText: "Une adresse, une station, un quartier...",
+                hintStyle: TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
+                border: InputBorder.none,
+              ),
+            ),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF0F2A5C),
+              foregroundColor: Colors.white,
+              shape: const RoundedRectangleBorder(
+                borderRadius: BorderRadius.only(
+                  topRight: Radius.circular(7),
+                  bottomRight: Radius.circular(7),
+                ),
+              ),
+            ),
+            onPressed: () => Navigator.pushNamed(context, '/stations'),
+            child: Text(isWide ? "Voir les stations" : "Stations", style: const TextStyle(fontSize: 12)),
+          ),
+        ],
+      ),
+    );
+
+    const headerText = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          "Votre prochain départ est tout près.",
+          style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+        ),
+        Text(
+          "Trouvez une station et ses vélos disponibles.",
+          style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+        ),
+      ],
+    );
+
     return Container(
       margin: EdgeInsets.symmetric(horizontal: isWide ? 48 : 20, vertical: 16),
       padding: const EdgeInsets.all(16),
@@ -540,71 +627,22 @@ class _ClientHomeScreenState extends State<ClientHomeScreen> {
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: const Color(0xFFCBD5E1)),
       ),
-      child: Row(
-        children: [
-          Expanded(
-            flex: 4,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: const [
-                Text(
-                  "Votre prochain départ est tout près.",
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-                ),
-                Text(
-                  "Trouvez une station et ses vélos disponibles.",
-                  style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-                ),
+      child: isWide
+          ? Row(
+              children: [
+                const Expanded(flex: 4, child: headerText),
+                const SizedBox(width: 16),
+                Expanded(flex: 6, child: searchField),
+              ],
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                headerText,
+                const SizedBox(height: 12),
+                searchField,
               ],
             ),
-          ),
-          if (isWide) const SizedBox(width: 16),
-          Expanded(
-            flex: 6,
-            child: Container(
-              height: 42,
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: const Color(0xFFCBD5E1)),
-              ),
-              child: Row(
-                children: [
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 10),
-                    child: Icon(Icons.search, size: 18, color: Color(0xFF94A3B8)),
-                  ),
-                  Expanded(
-                    child: TextField(
-                      controller: _stationSearchController,
-                      style: const TextStyle(fontSize: 12.5),
-                      decoration: const InputDecoration(
-                        hintText: "Une adresse, une station, un quartier...",
-                        hintStyle: TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
-                        border: InputBorder.none,
-                      ),
-                    ),
-                  ),
-                  ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF0F2A5C),
-                      foregroundColor: Colors.white,
-                      shape: const RoundedRectangleBorder(
-                        borderRadius: BorderRadius.only(
-                          topRight: Radius.circular(7),
-                          bottomRight: Radius.circular(7),
-                        ),
-                      ),
-                    ),
-                    onPressed: () => Navigator.pushNamed(context, '/stations'),
-                    child: const Text("Voir les stations", style: TextStyle(fontSize: 12)),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
     );
   }
 
@@ -917,13 +955,15 @@ class _ClientHomeScreenState extends State<ClientHomeScreen> {
           const SizedBox(height: 4),
           const Text("L'abonnement annuel complet pour vos trajets domicile-travail et université.", style: TextStyle(fontSize: 12, color: Colors.white70)),
           const SizedBox(height: 16),
-          Row(
+          const Row(
             crossAxisAlignment: CrossAxisAlignment.baseline,
             textBaseline: TextBaseline.alphabetic,
-            children: const [
+            children: [
               Text("45", style: TextStyle(fontSize: 32, fontWeight: FontWeight.w900, color: Colors.white)),
               Text(" DT", style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white)),
-              Text(" / an (Tarif Jeune & Étudiant : 30 DT)", style: TextStyle(fontSize: 11, color: Colors.white70)),
+              Flexible(
+                child: Text(" / an (Tarif Jeune & Étudiant : 30 DT)", style: TextStyle(fontSize: 11, color: Colors.white70)),
+              ),
             ],
           ),
           const Text("Moins de 4 DT par mois pour circuler partout", style: TextStyle(fontSize: 11, color: Color(0xFFEA6A10))),
@@ -1040,9 +1080,11 @@ class _ClientHomeScreenState extends State<ClientHomeScreen> {
                   ],
                 ),
           const Divider(height: 48, color: Color(0xFFE2E8F0)),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: const [
+          const Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: 16,
+            runSpacing: 8,
+            children: [
               Text("© 2026 CycloSfaxcity • Régie Métropolitaine des Transports de Sfax. Tous droits réservés.", style: TextStyle(fontSize: 11, color: Color(0xFF94A3B8))),
               Text("Mentions légales • Confidentialité RGPD / INPDP • Accessibilité", style: TextStyle(fontSize: 11, color: Color(0xFF94A3B8))),
             ],
@@ -1056,15 +1098,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        RichText(
-          text: const TextSpan(
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Color(0xFF0F2A5C)),
-            children: [
-              TextSpan(text: 'VELO'),
-              TextSpan(text: 'SF', style: TextStyle(color: Color(0xFFEA6A10))),
-            ],
-          ),
-        ),
+        const VeloSfLogo(size: 30),
         const SizedBox(height: 8),
         const Text(
           "Réseau public de vélos en libre-service de la métropole de Sfax. Mobilité douce, durable et connectée pour les étudiants, professionnels et résidents sfaxiens.",

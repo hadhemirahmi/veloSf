@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/app_models.dart';
+import '../services/auth_service.dart';
 import '../services/data_service.dart';
+import 'admin/admin_dashboard_screen.dart';
 import 'client/client_home_screen.dart';
 import 'stations/consultation_stations_screen.dart';
 
@@ -10,15 +12,26 @@ class HomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final data = context.watch<VeloSfDataService>();
-
-    // Si le rôle actif est Abonné ou Occasionnel -> Afficher le Portail Citoyen (Image 2)
-    if (data.currentRole == UserRole.subscriber ||
-        data.currentRole == UserRole.occasional) {
-      return const ClientHomeScreen();
+    // Écouter les DEUX providers pour réagir à tout changement de rôle
+    final auth = context.watch<AuthService>();
+    // Synchroniser VeloSfDataService en cas de désynchronisation
+    final role = auth.activeUserRole;
+    final data = context.read<VeloSfDataService>();
+    if (data.currentRole != role) {
+      // Correction silencieuse : synchroniser immédiatement
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        data.switchRole(role);
+      });
     }
 
-    // Si le rôle actif est Administrateur ou Technicien -> Afficher le Dashboard Opérationnel (Image 1)
-    return const ConsultationStationsScreen();
+    switch (role) {
+      case UserRole.admin:
+        return const AdminDashboardScreen();
+      case UserRole.technician:
+        return const ConsultationStationsScreen();
+      case UserRole.subscriber:
+      case UserRole.occasional:
+        return const ClientHomeScreen();
+    }
   }
 }

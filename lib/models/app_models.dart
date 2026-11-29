@@ -67,6 +67,23 @@ class StationModel {
     this.lastUpdate = "Il y a 2 min",
   });
 
+  /// Reconstruit un StationModel depuis un document Firestore
+  factory StationModel.fromMap(Map<String, dynamic> data, String id) {
+    return StationModel(
+      id: id,
+      name: (data['name'] as String?) ?? '',
+      address: (data['address'] as String?) ?? '',
+      capacity: (data['capacity'] as num?)?.toInt() ?? 0,
+      latitude: (data['latitude'] as num?)?.toDouble() ?? 0.0,
+      longitude: (data['longitude'] as num?)?.toDouble() ?? 0.0,
+      currentBikes: (data['currentBikes'] as num?)?.toInt() ?? 0,
+      code: data['code'] as String?,
+      category: data['category'] as String?,
+      brokenBikes: (data['brokenBikes'] as num?)?.toInt() ?? 0,
+      lastUpdate: data['lastUpdate'] as String? ?? 'Il y a 2 min',
+    );
+  }
+
   double get fillRate => capacity > 0 ? (currentBikes / capacity) * 100 : 0;
   bool get isFull => currentBikes >= capacity;
   bool get isEmpty => currentBikes == 0;
@@ -252,6 +269,32 @@ class SubscriptionApplicationModel {
     this.status = SubscriptionStatus.enAttente,
     this.generatedCardNumber,
   });
+
+  /// Reconstruit un SubscriptionApplicationModel depuis un document Firestore
+  factory SubscriptionApplicationModel.fromMap(Map<String, dynamic> data, String id) {
+    SubscriptionStatus parseStatus(String? s) {
+      switch (s) {
+        case 'acceptee': return SubscriptionStatus.acceptee;
+        case 'refusee': return SubscriptionStatus.refusee;
+        default: return SubscriptionStatus.enAttente;
+      }
+    }
+
+    return SubscriptionApplicationModel(
+      id: id,
+      fullName: (data['fullName'] as String?) ?? '',
+      cin: (data['cin'] as String?) ?? '',
+      email: (data['email'] as String?) ?? '',
+      phone: (data['phone'] as String?) ?? '',
+      formula: (data['formula'] as String?) ?? '',
+      desiredPin: (data['desiredPin'] as String?) ?? '',
+      applicationDate: data['applicationDate'] != null
+          ? DateTime.tryParse(data['applicationDate'] as String) ?? DateTime.now()
+          : DateTime.now(),
+      status: parseStatus(data['status'] as String?),
+      generatedCardNumber: data['generatedCardNumber'] as String?,
+    );
+  }
 }
 
 class RentalMovementModel {

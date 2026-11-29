@@ -101,7 +101,7 @@ class _GestionVelosScreenState extends State<GestionVelosScreen> {
                           style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
                       const SizedBox(height: 6),
                       DropdownButtonFormField<String>(
-                        value: typeController.text,
+                        initialValue: typeController.text,
                         items: const [
                           DropdownMenuItem(value: 'Ville', child: Text('Ville')),
                           DropdownMenuItem(value: 'VTT', child: Text('VTT')),
@@ -130,7 +130,7 @@ class _GestionVelosScreenState extends State<GestionVelosScreen> {
                               style: TextStyle(color: Colors.red, fontSize: 12),
                             )
                           : DropdownButtonFormField<String>(
-                              value: selectedFournisseurId,
+                              initialValue: selectedFournisseurId,
                               items: _fournisseurs.map((f) {
                                 return DropdownMenuItem(
                                   value: f.id,
@@ -157,7 +157,7 @@ class _GestionVelosScreenState extends State<GestionVelosScreen> {
                               style: TextStyle(color: Colors.orange, fontSize: 12),
                             )
                           : DropdownButtonFormField<String>(
-                              value: selectedStationId,
+                              initialValue: selectedStationId,
                               items: _stations.map((s) {
                                 return DropdownMenuItem(
                                   value: s.id,
@@ -290,7 +290,7 @@ class _GestionVelosScreenState extends State<GestionVelosScreen> {
                       ),
                       const SizedBox(height: 12),
                       DropdownButtonFormField<String>(
-                        value: selectedType,
+                        initialValue: selectedType,
                         items: const [
                           DropdownMenuItem(value: 'Ville', child: Text('Ville')),
                           DropdownMenuItem(value: 'VTT', child: Text('VTT')),
@@ -307,7 +307,7 @@ class _GestionVelosScreenState extends State<GestionVelosScreen> {
                       ),
                       const SizedBox(height: 12),
                       DropdownButtonFormField<String>(
-                        value: selectedEtat,
+                        initialValue: selectedEtat,
                         items: const [
                           DropdownMenuItem(
                               value: 'disponible', child: Text('disponible')),
@@ -327,7 +327,7 @@ class _GestionVelosScreenState extends State<GestionVelosScreen> {
                       ),
                       const SizedBox(height: 12),
                       DropdownButtonFormField<String>(
-                        value: selectedStationId.isNotEmpty &&
+                        initialValue: selectedStationId.isNotEmpty &&
                                 _stations.any((s) => s.id == selectedStationId)
                             ? selectedStationId
                             : (_stations.isNotEmpty ? _stations.first.id : null),
@@ -817,9 +817,9 @@ class _GestionVelosScreenState extends State<GestionVelosScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.12),
+        color: color.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(4),
-        border: Border.all(color: color.withOpacity(0.4)),
+        border: Border.all(color: color.withValues(alpha: 0.4)),
       ),
       child: Text(
         etat,

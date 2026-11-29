@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../l10n/app_translations.dart';
 import '../../models/app_models.dart';
+import '../../services/auth_service.dart';
 import '../../services/data_service.dart';
 import '../../theme/app_theme.dart';
+import '../../utils/validators.dart';
 import '../../widgets/app_shell.dart';
 
 class ConsultationStationsScreen extends StatefulWidget {
@@ -28,6 +31,8 @@ class _ConsultationStationsScreenState
   @override
   Widget build(BuildContext context) {
     final data = context.watch<VeloSfDataService>();
+    final isAdmin = context.watch<AuthService>().activeUserRole == UserRole.admin;
+    final tr = context.watch<LocalizationService>().tr;
 
     // Calcul des KPI dynamiques
     final totalStations = data.stations.length;
@@ -58,19 +63,67 @@ class _ConsultationStationsScreenState
       }
     }).toList();
 
+    final isMobile = MediaQuery.of(context).size.width < 600;
+
     return AppShell(
       activeRoute: '/stations',
       body: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+        padding: EdgeInsets.symmetric(horizontal: isMobile ? 12 : 24, vertical: 20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (isAdmin) ...[
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 12,
+                runSpacing: 10,
+                children: [
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        tr('stationsManageTitle'),
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w900,
+                          color: AppTheme.primaryBlue,
+                        ),
+                      ),
+                      Text(
+                        tr('stationsManageSub'),
+                        style: const TextStyle(fontSize: 12.5, color: AppTheme.textMuted),
+                      ),
+                    ],
+                  ),
+                  ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppTheme.accentOrange,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
+                    icon: const Icon(Icons.add_location_alt_outlined, size: 18),
+                    label: Text(tr('addStation')),
+                    onPressed: () => _showStationFormDialog(context, data),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+            ],
             // ==========================================
             // 1. KPI SUMMARY CARDS (Image 1)
             // ==========================================
             LayoutBuilder(builder: (context, constraints) {
-              final isDesktop = constraints.maxWidth >= 950;
-              final cardWidth = isDesktop ? (constraints.maxWidth - 36) / 4 : (constraints.maxWidth - 12) / 2;
+              final w = constraints.maxWidth;
+              final double cardWidth;
+              if (w >= 950) {
+                cardWidth = (w - 36) / 4;
+              } else if (w >= 500) {
+                cardWidth = (w - 12) / 2;
+              } else {
+                cardWidth = w;
+              }
 
               return Wrap(
                 spacing: 12,
@@ -141,67 +194,65 @@ class _ConsultationStationsScreenState
             const SizedBox(height: 20),
 
             // ==========================================
-            // 2. FILTER & SEARCH BAR
+            // 2. FILTER & SEARCH BAR (Responsive)
             // ==========================================
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               decoration: BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: const Color(0xFFE2E8F0)),
               ),
-              child: Row(
-                children: [
-                  // Search input
-                  Expanded(
-                    child: TextField(
-                      controller: _filterController,
-                      style: const TextStyle(fontSize: 13),
-                      decoration: const InputDecoration(
-                        hintText: "Filtrer par nom de station, quartier...",
-                        hintStyle: TextStyle(fontSize: 12.5, color: Color(0xFF94A3B8)),
-                        prefixIcon: Icon(Icons.search, size: 18, color: Color(0xFF94A3B8)),
-                        border: InputBorder.none,
-                        enabledBorder: InputBorder.none,
-                        focusedBorder: InputBorder.none,
-                        contentPadding: EdgeInsets.symmetric(vertical: 10),
-                      ),
-                      onChanged: (_) => setState(() {}),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final isNarrow = constraints.maxWidth < 860;
+                  final searchBox = TextField(
+                    controller: _filterController,
+                    style: const TextStyle(fontSize: 13),
+                    decoration: const InputDecoration(
+                      hintText: "Filtrer par nom de station, quartier...",
+                      hintStyle: TextStyle(fontSize: 12.5, color: Color(0xFF94A3B8)),
+                      prefixIcon: Icon(Icons.search, size: 18, color: Color(0xFF94A3B8)),
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      contentPadding: EdgeInsets.symmetric(vertical: 10),
                     ),
-                  ),
-                  const SizedBox(width: 8),
+                    onChanged: (_) => setState(() {}),
+                  );
 
-                  // Filter Chips
-                  _buildFilterPill(
-                    label: "Toutes ($totalStations)",
-                    isSelected: _activeFilter == 'Toutes',
-                    onTap: () => setState(() => _activeFilter = 'Toutes'),
-                  ),
-                  const SizedBox(width: 6),
-                  _buildFilterPill(
-                    label: "Équilibrées ($balancedCount)",
-                    dotColor: const Color(0xFF2563EB),
-                    isSelected: _activeFilter == 'Équilibrées',
-                    onTap: () => setState(() => _activeFilter = 'Équilibrées'),
-                  ),
-                  const SizedBox(width: 6),
-                  _buildFilterPill(
-                    label: "Sursaturées ($overSaturatedCount)",
-                    dotColor: const Color(0xFFEA6A10),
-                    isSelected: _activeFilter == 'Sursaturées',
-                    onTap: () => setState(() => _activeFilter = 'Sursaturées'),
-                  ),
-                  const SizedBox(width: 6),
-                  _buildFilterPill(
-                    label: "Sous-alimentées ($underSuppliedCount)",
-                    dotColor: const Color(0xFFDC2626),
-                    isSelected: _activeFilter == 'Sous-alimentées',
-                    onTap: () => setState(() => _activeFilter = 'Sous-alimentées'),
-                  ),
-                  const SizedBox(width: 12),
+                  final pillsWrap = Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      _buildFilterPill(
+                        label: "Toutes ($totalStations)",
+                        isSelected: _activeFilter == 'Toutes',
+                        onTap: () => setState(() => _activeFilter = 'Toutes'),
+                      ),
+                      _buildFilterPill(
+                        label: "Équilibrées ($balancedCount)",
+                        dotColor: const Color(0xFF2563EB),
+                        isSelected: _activeFilter == 'Équilibrées',
+                        onTap: () => setState(() => _activeFilter = 'Équilibrées'),
+                      ),
+                      _buildFilterPill(
+                        label: "Sursaturées ($overSaturatedCount)",
+                        dotColor: const Color(0xFFEA6A10),
+                        isSelected: _activeFilter == 'Sursaturées',
+                        onTap: () => setState(() => _activeFilter = 'Sursaturées'),
+                      ),
+                      _buildFilterPill(
+                        label: "Sous-alimentées ($underSuppliedCount)",
+                        dotColor: const Color(0xFFDC2626),
+                        isSelected: _activeFilter == 'Sous-alimentées',
+                        onTap: () => setState(() => _activeFilter = 'Sous-alimentées'),
+                      ),
+                    ],
+                  );
 
-                  // View Switcher (Grille / Tableau)
-                  Container(
+                  final viewToggle = Container(
                     decoration: BoxDecoration(
                       color: const Color(0xFFF1F5F9),
                       borderRadius: BorderRadius.circular(8),
@@ -229,8 +280,36 @@ class _ConsultationStationsScreenState
                         ),
                       ],
                     ),
-                  ),
-                ],
+                  );
+
+                  if (isNarrow) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        searchBox,
+                        const Divider(height: 12, color: Color(0xFFF1F5F9)),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(child: pillsWrap),
+                            const SizedBox(width: 8),
+                            viewToggle,
+                          ],
+                        ),
+                      ],
+                    );
+                  }
+
+                  return Row(
+                    children: [
+                      Expanded(child: searchBox),
+                      const SizedBox(width: 8),
+                      pillsWrap,
+                      const SizedBox(width: 12),
+                      viewToggle,
+                    ],
+                  );
+                },
               ),
             ),
             const SizedBox(height: 20),
@@ -242,9 +321,9 @@ class _ConsultationStationsScreenState
               LayoutBuilder(builder: (context, constraints) {
                 final double width = constraints.maxWidth;
                 int crossAxisCount = 3;
-                if (width < 700) {
+                if (width < 650) {
                   crossAxisCount = 1;
-                } else if (width < 1100) {
+                } else if (width < 1050) {
                   crossAxisCount = 2;
                 }
 
@@ -255,12 +334,12 @@ class _ConsultationStationsScreenState
                     crossAxisCount: crossAxisCount,
                     crossAxisSpacing: 16,
                     mainAxisSpacing: 16,
-                    childAspectRatio: 0.88,
+                    mainAxisExtent: 345,
                   ),
                   itemCount: filteredStations.length,
                   itemBuilder: (context, index) {
                     final station = filteredStations[index];
-                    return _buildStationCard(context, station, data);
+                    return _buildStationCard(context, station, data, isAdmin: isAdmin);
                   },
                 );
               })
@@ -409,8 +488,9 @@ class _ConsultationStationsScreenState
   Widget _buildStationCard(
     BuildContext context,
     StationModel station,
-    VeloSfDataService data,
-  ) {
+    VeloSfDataService data, {
+    bool isAdmin = false,
+  }) {
     Color statusBg;
     Color statusBorder;
     Color statusColor;
@@ -501,6 +581,23 @@ class _ConsultationStationsScreenState
                   ],
                 ),
               ),
+              if (isAdmin) ...[
+                const SizedBox(width: 4),
+                InkWell(
+                  onTap: () => _showStationFormDialog(context, data, existing: station),
+                  child: const Padding(
+                    padding: EdgeInsets.all(4),
+                    child: Icon(Icons.edit_outlined, size: 16, color: AppTheme.royalBlue),
+                  ),
+                ),
+                InkWell(
+                  onTap: () => _confirmDeleteStation(context, data, station),
+                  child: const Padding(
+                    padding: EdgeInsets.all(4),
+                    child: Icon(Icons.delete_outline, size: 16, color: AppTheme.errorRed),
+                  ),
+                ),
+              ],
             ],
           ),
           const SizedBox(height: 6),
@@ -755,7 +852,7 @@ class _ConsultationStationsScreenState
     );
   }
 
-  // --- Table View Fallback ---
+  // --- Table View Fallback (Responsive) ---
   Widget _buildTableView(List<StationModel> stations, VeloSfDataService data) {
     return Container(
       decoration: BoxDecoration(
@@ -763,33 +860,36 @@ class _ConsultationStationsScreenState
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: const Color(0xFFE2E8F0)),
       ),
-      child: DataTable(
-        columns: const [
-          DataColumn(label: Text("Code & Nom")),
-          DataColumn(label: Text("Adresse")),
-          DataColumn(label: Text("Remplissage")),
-          DataColumn(label: Text("Vélos")),
-          DataColumn(label: Text("Bornes Libres")),
-          DataColumn(label: Text("Statut")),
-          DataColumn(label: Text("Actions")),
-        ],
-        rows: stations.map((s) {
-          return DataRow(cells: [
-            DataCell(Text("${s.code ?? s.id} - ${s.name}", style: const TextStyle(fontWeight: FontWeight.bold))),
-            DataCell(Text(s.address)),
-            DataCell(Text("${s.fillRate.round()}%")),
-            DataCell(Text("${s.currentBikes} / ${s.capacity}")),
-            DataCell(Text("${s.availableSlots}")),
-            DataCell(Text(s.statusLabel)),
-            DataCell(
-              ElevatedButton(
-                style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF1D4ED8)),
-                child: const Text("Gérer", style: TextStyle(color: Colors.white, fontSize: 11)),
-                onPressed: () => Navigator.pushNamed(context, '/velos'),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: DataTable(
+          columns: const [
+            DataColumn(label: Text("Code & Nom")),
+            DataColumn(label: Text("Adresse")),
+            DataColumn(label: Text("Remplissage")),
+            DataColumn(label: Text("Vélos")),
+            DataColumn(label: Text("Bornes Libres")),
+            DataColumn(label: Text("Statut")),
+            DataColumn(label: Text("Actions")),
+          ],
+          rows: stations.map((s) {
+            return DataRow(cells: [
+              DataCell(Text("${s.code ?? s.id} - ${s.name}", style: const TextStyle(fontWeight: FontWeight.bold))),
+              DataCell(Text(s.address)),
+              DataCell(Text("${s.fillRate.round()}%")),
+              DataCell(Text("${s.currentBikes} / ${s.capacity}")),
+              DataCell(Text("${s.availableSlots}")),
+              DataCell(Text(s.statusLabel)),
+              DataCell(
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF1D4ED8)),
+                  child: const Text("Gérer", style: TextStyle(color: Colors.white, fontSize: 11)),
+                  onPressed: () => Navigator.pushNamed(context, '/velos'),
+                ),
               ),
-            ),
-          ]);
-        }).toList(),
+            ]);
+          }).toList(),
+        ),
       ),
     );
   }
@@ -806,40 +906,46 @@ class _ConsultationStationsScreenState
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 16,
+            runSpacing: 12,
             children: [
-              const Column(
+              Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
+                children: const [
                   Row(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(Icons.map_outlined, color: Color(0xFF1D4ED8), size: 20),
                       SizedBox(width: 8),
-                      Text(
-                        "Cartographie Opérationnelle Sfax & Agglomération",
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF0F172A),
+                      Flexible(
+                        child: Text(
+                          "Cartographie Opérationnelle Sfax & Agglomération",
+                          style: TextStyle(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF0F172A),
+                          ),
                         ),
                       ),
                     ],
                   ),
                   SizedBox(height: 4),
                   Text(
-                    "Visualisation de la répartition en temps réel des vélos et camions régulateurs en circulation.",
+                    "Visualisation de la répartition en temps réel des vélos et camions régulateurs.",
                     style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
                   ),
                 ],
               ),
               // Map Legend
-              Row(
-                children: const [
+              const Wrap(
+                spacing: 12,
+                runSpacing: 6,
+                children: [
                   _LegendDot(color: Color(0xFF1D4ED8), label: "Équilibré"),
-                  SizedBox(width: 12),
                   _LegendDot(color: Color(0xFFEA6A10), label: "Sursaturé"),
-                  SizedBox(width: 12),
                   _LegendDot(color: Color(0xFFDC2626), label: "Sous-alimenté"),
                 ],
               ),
@@ -847,116 +953,254 @@ class _ConsultationStationsScreenState
           ),
           const SizedBox(height: 16),
 
-          // Interactive Map Canvas with stylized stations and live truck overlay
+          // Interactive Map Canvas with proportional stations and responsive truck overlay
           Container(
-            height: 280,
+            height: 290,
             width: double.infinity,
             decoration: BoxDecoration(
               color: const Color(0xFFF1F5F9),
               borderRadius: BorderRadius.circular(12),
               border: Border.all(color: const Color(0xFFE2E8F0)),
             ),
-            child: Stack(
-              children: [
-                // Stylized Grid/Road Network
-                CustomPaint(
-                  size: const Size(double.infinity, 280),
-                  painter: _MapGridPainter(),
-                ),
+            child: LayoutBuilder(
+              builder: (context, mapConstraints) {
+                final mapW = mapConstraints.maxWidth;
+                final isSmallMap = mapW < 500;
 
-                // Station Pins
-                const Positioned(
-                  left: 60,
-                  top: 70,
-                  child: _MapStationPin(
-                    title: "Bab Diwan (Médina)",
-                    statusColor: Color(0xFFDC2626),
-                    vélos: 2,
-                  ),
-                ),
-                const Positioned(
-                  left: 210,
-                  top: 130,
-                  child: _MapStationPin(
-                    title: "Sfax Gare Centrale",
-                    statusColor: Color(0xFFEA6A10),
-                    vélos: 23,
-                  ),
-                ),
-                const Positioned(
-                  right: 180,
-                  top: 50,
-                  child: _MapStationPin(
-                    title: "Sakiet Ezzit Univ.",
-                    statusColor: Color(0xFFEA6A10),
-                    vélos: 22,
-                  ),
-                ),
-                const Positioned(
-                  right: 90,
-                  bottom: 70,
-                  child: _MapStationPin(
-                    title: "Marina & Port",
-                    statusColor: Color(0xFF1D4ED8),
-                    vélos: 9,
-                  ),
-                ),
-
-                // Floating Truck Tracker Card exactly as in Image 1
-                Positioned(
-                  left: 20,
-                  bottom: 20,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(10),
-                      boxShadow: const [
-                        BoxShadow(
-                          color: Color(0x14000000),
-                          blurRadius: 10,
-                          offset: Offset(0, 4),
-                        ),
-                      ],
-                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                return Stack(
+                  children: [
+                    // Stylized Grid/Road Network
+                    CustomPaint(
+                      size: Size(mapW, 290),
+                      painter: _MapGridPainter(),
                     ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.local_shipping, color: Color(0xFF1D4ED8), size: 22),
-                        const SizedBox(width: 10),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: const [
-                            Text(
-                              "Camion Reg-02 (Médina)",
-                              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold),
+
+                    // Station Pins (proportional positions)
+                    Positioned(
+                      left: mapW * 0.06,
+                      top: 32,
+                      child: const _MapStationPin(
+                        title: "Bab Diwan",
+                        statusColor: Color(0xFFDC2626),
+                        velos: 2,
+                      ),
+                    ),
+                    Positioned(
+                      left: mapW * 0.35,
+                      top: 105,
+                      child: const _MapStationPin(
+                        title: "Gare Centrale",
+                        statusColor: Color(0xFFEA6A10),
+                        velos: 23,
+                      ),
+                    ),
+                    Positioned(
+                      right: mapW * 0.08,
+                      top: 28,
+                      child: const _MapStationPin(
+                        title: "Sakiet Ezzit",
+                        statusColor: Color(0xFFEA6A10),
+                        velos: 22,
+                      ),
+                    ),
+                    Positioned(
+                      right: mapW * 0.06,
+                      bottom: isSmallMap ? 90 : 50,
+                      child: const _MapStationPin(
+                        title: "Marina & Port",
+                        statusColor: Color(0xFF1D4ED8),
+                        velos: 9,
+                      ),
+                    ),
+
+                    // Floating Truck Tracker Card
+                    Positioned(
+                      left: 14,
+                      right: isSmallMap ? 14 : null,
+                      bottom: 14,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(10),
+                          boxShadow: const [
+                            BoxShadow(
+                              color: Color(0x14000000),
+                              blurRadius: 10,
+                              offset: Offset(0, 4),
                             ),
-                            Text(
-                              "En cours : Dépôt 10 vélos Bab Diwan",
-                              style: TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                          ],
+                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                        ),
+                        child: Row(
+                          mainAxisSize: isSmallMap ? MainAxisSize.max : MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.local_shipping, color: Color(0xFF1D4ED8), size: 22),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              flex: isSmallMap ? 1 : 0,
+                              child: const Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    "Camion Reg-02 (Médina)",
+                                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  Text(
+                                    "En cours : Dépôt 10 vélos Bab Diwan",
+                                    style: TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            ElevatedButton(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: const Color(0xFF1D4ED8),
+                                foregroundColor: Colors.white,
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+                                elevation: 0,
+                              ),
+                              onPressed: () => Navigator.pushNamed(context, '/routes'),
+                              child: const Text("Suivre", style: TextStyle(fontSize: 11)),
                             ),
                           ],
                         ),
-                        const SizedBox(width: 16),
-                        ElevatedButton(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF1D4ED8),
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-                            elevation: 0,
-                          ),
-                          onPressed: () => Navigator.pushNamed(context, '/routes'),
-                          child: const Text("Suivre Camion", style: TextStyle(fontSize: 11)),
-                        ),
-                      ],
+                      ),
                     ),
-                  ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showStationFormDialog(
+    BuildContext context,
+    VeloSfDataService data, {
+    StationModel? existing,
+  }) {
+    final formKey = GlobalKey<FormState>();
+    final nameCtrl = TextEditingController(text: existing?.name ?? '');
+    final addrCtrl = TextEditingController(text: existing?.address ?? '');
+    final capCtrl = TextEditingController(text: (existing?.capacity ?? 20).toString());
+    final bikesCtrl = TextEditingController(text: (existing?.currentBikes ?? 5).toString());
+    final catCtrl = TextEditingController(text: existing?.category ?? 'CENTRE VILLE');
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text(existing == null ? 'Ajouter une station' : 'Modifier la station'),
+        content: SingleChildScrollView(
+          child: Form(
+            key: formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextFormField(
+                  controller: nameCtrl,
+                  decoration: const InputDecoration(labelText: 'Nom de la station *'),
+                  validator: (v) => Validators.validateRequired(v, 'Le nom'),
+                ),
+                const SizedBox(height: 10),
+                TextFormField(
+                  controller: addrCtrl,
+                  decoration: const InputDecoration(labelText: 'Adresse *'),
+                  validator: (v) => Validators.validateRequired(v, 'L\'adresse'),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextFormField(
+                        controller: capCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(labelText: 'Capacité *'),
+                        validator: (v) => Validators.validatePositiveNumber(v, 'Capacité'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextFormField(
+                        controller: bikesCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(labelText: 'Vélos *'),
+                        validator: (v) => Validators.validateRequired(v, 'Vélos'),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                TextFormField(
+                  controller: catCtrl,
+                  decoration: const InputDecoration(labelText: 'Zone / Catégorie'),
                 ),
               ],
             ),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annuler')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: AppTheme.accentOrange),
+            onPressed: () {
+              if (!formKey.currentState!.validate()) return;
+              final cap = int.tryParse(capCtrl.text.trim()) ?? 20;
+              final bikes = int.tryParse(bikesCtrl.text.trim()) ?? 0;
+              if (existing == null) {
+                data.addStation(
+                  name: nameCtrl.text,
+                  address: addrCtrl.text,
+                  capacity: cap,
+                  currentBikes: bikes,
+                  category: catCtrl.text,
+                );
+              } else {
+                data.updateStation(
+                  id: existing.id,
+                  name: nameCtrl.text,
+                  address: addrCtrl.text,
+                  capacity: cap,
+                  currentBikes: bikes,
+                  category: catCtrl.text,
+                );
+              }
+              Navigator.pop(ctx);
+            },
+            child: Text(existing == null ? 'Ajouter' : 'Enregistrer'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _confirmDeleteStation(
+    BuildContext context,
+    VeloSfDataService data,
+    StationModel station,
+  ) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Supprimer la station'),
+        content: Text('Voulez-vous vraiment supprimer "${station.name}" ?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annuler')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: AppTheme.errorRed),
+            onPressed: () {
+              data.deleteStation(station.id);
+              Navigator.pop(ctx);
+            },
+            child: const Text('Supprimer'),
           ),
         ],
       ),
@@ -985,12 +1229,12 @@ class _LegendDot extends StatelessWidget {
 class _MapStationPin extends StatelessWidget {
   final String title;
   final Color statusColor;
-  final int vélos;
+  final int velos;
 
   const _MapStationPin({
     required this.title,
     required this.statusColor,
-    required this.vélos,
+    required this.velos,
   });
 
   @override
@@ -1012,7 +1256,7 @@ class _MapStationPin extends StatelessWidget {
               Icon(Icons.pedal_bike, size: 12, color: statusColor),
               const SizedBox(width: 4),
               Text(
-                "$title ($vélos)",
+                "$title ($velos)",
                 style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold),
               ),
             ],

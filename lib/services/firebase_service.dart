@@ -4,6 +4,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import '../firebase_options.dart';
 import '../models/app_models.dart';
+import '../models/utilisateur_model.dart';
 
 class FirebaseService {
   static final FirebaseService instance = FirebaseService._internal();
@@ -64,9 +65,6 @@ class FirebaseService {
   CollectionReference<Map<String, dynamic>>? get stationsRef =>
       _firestore?.collection('Stations');
 
-  CollectionReference<Map<String, dynamic>>? get bikesRef =>
-      _firestore?.collection('Velos');
-
   CollectionReference<Map<String, dynamic>>? get complaintsRef =>
       _firestore?.collection('Reclamations');
 
@@ -84,6 +82,129 @@ class FirebaseService {
 
   CollectionReference<Map<String, dynamic>>? get movementsRef =>
       _firestore?.collection('Mouvements');
+
+  CollectionReference<Map<String, dynamic>>? get usersRef =>
+      _firestore?.collection('utilisateurs');
+
+  // --- Gestion des Utilisateurs & Rôles (Responsable unique) ---
+
+  /// Récupère tous les utilisateurs depuis Firestore `utilisateurs`
+  Future<List<UtilisateurModel>> fetchUsers() async {
+    if (!_isInitialized || usersRef == null) return [];
+    try {
+      final snap = await usersRef!.get();
+      return snap.docs
+          .map((doc) => UtilisateurModel.fromMap(doc.data(), doc.id))
+          .toList();
+    } catch (e) {
+      debugPrint('Erreur chargement utilisateurs Firestore: $e');
+      return [];
+    }
+  }
+
+  /// Crée un utilisateur dans Firebase Auth (app secondaire) et Firestore `utilisateurs`.
+  /// Garantit qu'un seul Responsable ('Administrateur') existe.
+  Future<String?> createUserInFirebase({
+    required UtilisateurModel user,
+    required String password,
+  }) async {
+    if (!_isInitialized || usersRef == null || _firestore == null) {
+      return 'Firebase non initialisé.';
+    }
+    try {
+      String uid = user.id;
+      try {
+        final secondaryApp = await Firebase.initializeApp(
+          name: 'adminUserCreation',
+          options: DefaultFirebaseOptions.currentPlatform,
+        );
+        try {
+          final secondaryAuth = FirebaseAuth.instanceFor(app: secondaryApp);
+          final cred = await secondaryAuth.createUserWithEmailAndPassword(
+            email: user.email,
+            password: password.length >= 6 ? password : '${password}00',
+          );
+          uid = cred.user?.uid ?? uid;
+          await secondaryAuth.signOut();
+        } finally {
+          await secondaryApp.delete();
+        }
+      } on FirebaseAuthException catch (e) {
+        if (e.code == 'email-already-in-use') {
+          return 'Cette adresse e-mail est déjà utilisée.';
+        }
+        debugPrint('Secondary FirebaseAuth notice: ${e.message}');
+      } catch (e) {
+        debugPrint('Secondary FirebaseAuth fallback: $e');
+      }
+
+      final batch = _firestore!.batch();
+      if (user.role == 'Administrateur') {
+        final existingAdmins = await usersRef!
+            .where('role', isEqualTo: 'Administrateur')
+            .get();
+        for (final doc in existingAdmins.docs) {
+          if (doc.id != uid) {
+            batch.update(doc.reference, {'role': 'Technicien'});
+          }
+        }
+      }
+      batch.set(usersRef!.doc(uid), {
+        'nom': user.nom,
+        'prenom': user.prenom,
+        'email': user.email,
+        'numeroCarte': user.numeroCarte,
+        'role': user.role,
+      });
+      await batch.commit();
+      return null;
+    } catch (e) {
+      return 'Erreur lors de la création de l\'utilisateur: $e';
+    }
+  }
+
+  /// Met à jour le rôle d'un utilisateur dans Firestore en garantissant un seul Responsable.
+  Future<String?> updateUserRole({
+    required String targetUserId,
+    required String newRole,
+    required String currentAdminId,
+  }) async {
+    if (!_isInitialized || usersRef == null || _firestore == null) {
+      return 'Firebase non initialisé.';
+    }
+    if (targetUserId == currentAdminId && newRole != 'Administrateur') {
+      return 'Un seul Responsable est requis : transférez d\'abord le rôle Administrateur à un autre utilisateur.';
+    }
+    try {
+      final batch = _firestore!.batch();
+      if (newRole == 'Administrateur') {
+        final existingAdmins = await usersRef!
+            .where('role', isEqualTo: 'Administrateur')
+            .get();
+        for (final doc in existingAdmins.docs) {
+          if (doc.id != targetUserId) {
+            batch.update(doc.reference, {'role': 'Technicien'});
+          }
+        }
+      }
+      batch.update(usersRef!.doc(targetUserId), {'role': newRole});
+      await batch.commit();
+      return null;
+    } catch (e) {
+      return 'Erreur lors de la mise à jour du rôle: $e';
+    }
+  }
+
+  /// Supprime un utilisateur de Firestore `utilisateurs`
+  Future<String?> deleteUserFromFirestore(String userId) async {
+    if (!_isInitialized || usersRef == null) return 'Firebase non initialisé.';
+    try {
+      await usersRef!.doc(userId).delete();
+      return null;
+    } catch (e) {
+      return 'Erreur lors de la suppression: $e';
+    }
+  }
 
   /// Sync a new complaint to Firestore
   Future<void> saveComplaint(ComplaintModel complaint) async {
@@ -153,6 +274,36 @@ class FirebaseService {
       });
     } catch (e) {
       debugPrint('Error writing subscription to Firestore: $e');
+    }
+  }
+
+  /// Sync a station to Firestore
+  Future<void> saveStation(StationModel station) async {
+    if (!_isInitialized || stationsRef == null) return;
+    try {
+      await stationsRef!.doc(station.id).set({
+        'name': station.name,
+        'address': station.address,
+        'capacity': station.capacity,
+        'latitude': station.latitude,
+        'longitude': station.longitude,
+        'currentBikes': station.currentBikes,
+        'code': station.code,
+        'category': station.category,
+        'brokenBikes': station.brokenBikes,
+      });
+    } catch (e) {
+      debugPrint('Error writing station to Firestore: $e');
+    }
+  }
+
+  /// Delete a station from Firestore
+  Future<void> deleteStation(String stationId) async {
+    if (!_isInitialized || stationsRef == null) return;
+    try {
+      await stationsRef!.doc(stationId).delete();
+    } catch (e) {
+      debugPrint('Error deleting station from Firestore: $e');
     }
   }
 
