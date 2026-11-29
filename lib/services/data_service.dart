@@ -46,6 +46,7 @@ class VeloSfDataService extends ChangeNotifier {
   final List<UsagerOccasionnelModel> _usagersOccasionnels = [];
   final List<PaiementModel> _paiements = [];
   final List<CarteModel> _cartes = [];
+  final List<AppNotificationModel> _notifications = [];
 
   List<StationModel> get stations => List.unmodifiable(_stations);
   List<BikeModel> get bikes => List.unmodifiable(_bikes);
@@ -60,63 +61,115 @@ class VeloSfDataService extends ChangeNotifier {
   List<UsagerOccasionnelModel> get usagersOccasionnels => List.unmodifiable(_usagersOccasionnels);
   List<PaiementModel> get paiements => List.unmodifiable(_paiements);
   List<CarteModel> get cartes => List.unmodifiable(_cartes);
+  List<AppNotificationModel> get notifications => List.unmodifiable(_notifications);
+  int get unreadNotificationsCount => _notifications.where((n) => !n.isRead).length;
 
   void _initSampleData() {
-    // Sfax Stations
+    // Sfax Stations - Identiques à la maquette officielle
     _stations.addAll([
       StationModel(
         id: 'ST-01',
-        name: 'Gare Centrale de Sfax',
-        address: 'Boulevard Farhat Hached, Pôle Intermodal',
+        name: 'Station 01 - Bab Diwan (Médina)',
+        address: 'Place des Martyrs, Porte de Bab Diwan',
         capacity: 25,
-        latitude: 34.7405,
-        longitude: 10.7602,
-        currentBikes: 22,
-      ),
-      StationModel(
-        id: 'ST-02',
-        name: 'Technopôle Sakiet Ezzit',
-        address: 'Route de Tunis km 10, Hub Étudiant',
-        capacity: 20,
-        latitude: 34.8012,
-        longitude: 10.7715,
-        currentBikes: 3,
-      ),
-      StationModel(
-        id: 'ST-03',
-        name: 'Bab Diwan (Médina)',
-        address: 'Entrée Sud - Zone piétonne intra-muros',
-        capacity: 18,
         latitude: 34.7350,
         longitude: 10.7618,
-        currentBikes: 14,
+        currentBikes: 2,
+        code: 'SFX-001',
+        category: 'CENTRE HISTORIQUE',
+        brokenBikes: 1,
+        lastUpdate: 'Il y a 3 min',
       ),
       StationModel(
         id: 'ST-04',
-        name: 'CHU Habib Bourguiba',
-        address: 'Avenue Majida Boulila, Urgences',
-        capacity: 20,
-        latitude: 34.7450,
-        longitude: 10.7480,
-        currentBikes: 19,
+        name: 'Station 04 - Sfax Gare Centrale',
+        address: 'Esplanade Habib Bourguiba, Parvis SNCFT',
+        capacity: 25,
+        latitude: 34.7405,
+        longitude: 10.7602,
+        currentBikes: 23,
+        code: 'SFX-004',
+        category: 'PÔLE MULTIMODAL',
+        brokenBikes: 0,
+        lastUpdate: 'Il y a 1 min',
       ),
       StationModel(
-        id: 'ST-05',
-        name: 'Port de Pêche & Marina',
+        id: 'ST-07',
+        name: 'Station 07 - Moulinville Technopôle',
+        address: 'Av. 14 Janvier, Face Pôle Tertiaire',
+        capacity: 20,
+        latitude: 34.7480,
+        longitude: 10.7580,
+        currentBikes: 11,
+        code: 'SFX-007',
+        category: 'CITÉ ENTREPRISES',
+        brokenBikes: 0,
+        lastUpdate: 'Il y a 5 min',
+      ),
+      StationModel(
+        id: 'ST-09',
+        name: 'Station 09 - Sakiet Ezzit Univ.',
+        address: 'Route de Tunis Km 6, Entrée Faculté',
+        capacity: 25,
+        latitude: 34.8012,
+        longitude: 10.7715,
+        currentBikes: 22,
+        code: 'SFX-009',
+        category: 'CAMPUS NORD',
+        brokenBikes: 2,
+        lastUpdate: 'Il y a 2 min',
+      ),
+      StationModel(
+        id: 'ST-12',
+        name: 'Station 12 - Route Téniour Km 2',
+        address: 'Croisement Ceinture Bourguiba, Km 2',
+        capacity: 20,
+        latitude: 34.7560,
+        longitude: 10.7520,
+        currentBikes: 2,
+        code: 'SFX-012',
+        category: 'AXE RÉSIDENTIEL',
+        brokenBikes: 1,
+        lastUpdate: 'Il y a 4 min',
+      ),
+      StationModel(
+        id: 'ST-03',
+        name: 'Station 03 - Parc Touta',
+        address: 'Entrée Principale Parc Zoologique Touta',
+        capacity: 20,
+        latitude: 34.7380,
+        longitude: 10.7490,
+        currentBikes: 12,
+        code: 'SFX-003',
+        category: 'ZONE LOISIRS',
+        brokenBikes: 0,
+        lastUpdate: 'Il y a 6 min',
+      ),
+      StationModel(
+        id: 'ST-06',
+        name: 'Station 06 - CHU Bourguiba',
+        address: 'Route El Ain Km 0.5, Accès Principal',
+        capacity: 30,
+        latitude: 34.7450,
+        longitude: 10.7480,
+        currentBikes: 15,
+        code: 'SFX-006',
+        category: 'SANTÉ & URGENCES',
+        brokenBikes: 1,
+        lastUpdate: 'Il y a 5 min',
+      ),
+      StationModel(
+        id: 'ST-08',
+        name: 'Station 08 - Marina & Port',
         address: 'Boulevard des Martyrs du Port',
         capacity: 20,
         latitude: 34.7290,
         longitude: 10.7670,
         currentBikes: 9,
-      ),
-      StationModel(
-        id: 'ST-06',
-        name: 'Route de Téniour Km 2',
-        address: 'Croisement Ceinture Bourguiba',
-        capacity: 20,
-        latitude: 34.7560,
-        longitude: 10.7520,
-        currentBikes: 2,
+        code: 'SFX-008',
+        category: 'FRONT DE MER',
+        brokenBikes: 0,
+        lastUpdate: 'Il y a 10 min',
       ),
     ]);
 
@@ -452,6 +505,100 @@ class VeloSfDataService extends ChangeNotifier {
         statutGarantie: 'Retenue',
       ),
     ]);
+
+    // Notifications en temps réel initiales
+    _notifications.addAll([
+      AppNotificationModel(
+        id: 'NOTIF-01',
+        title: 'Alerte Critique : Station Bab Diwan (8%)',
+        message: 'La station 01 (Médina) est sous-alimentée. Rééquilibrage urgent requis (2 vélos restants).',
+        type: NotificationType.urgent,
+        timestamp: DateTime.now().subtract(const Duration(minutes: 3)),
+        routeTarget: '/stations',
+        isRead: false,
+      ),
+      AppNotificationModel(
+        id: 'NOTIF-02',
+        title: 'Sursaturation : Sfax Gare Centrale (92%)',
+        message: 'Plus que 2 bornes libres à la station 04. Délestage recommandé par camion.',
+        type: NotificationType.warning,
+        timestamp: DateTime.now().subtract(const Duration(minutes: 12)),
+        routeTarget: '/routes',
+        isRead: false,
+      ),
+      AppNotificationModel(
+        id: 'NOTIF-03',
+        title: 'Nouvelle panne déclarée : Vélo SF-1038',
+        message: 'Signalement technique à la station Bab Diwan. Intervention atelier à planifier.',
+        type: NotificationType.urgent,
+        timestamp: DateTime.now().subtract(const Duration(minutes: 25)),
+        routeTarget: '/maintenance',
+        isRead: false,
+      ),
+      AppNotificationModel(
+        id: 'NOTIF-04',
+        title: 'Camion Reg-02 en transit',
+        message: 'Dépôt de 10 vélos en cours vers la Médina (Bab Diwan).',
+        type: NotificationType.info,
+        timestamp: DateTime.now().subtract(const Duration(minutes: 40)),
+        routeTarget: '/routes',
+        isRead: true,
+      ),
+      AppNotificationModel(
+        id: 'NOTIF-05',
+        title: "Demande d'adhésion reçue",
+        message: 'Khadija Jaraya a soumis une demande de carte annuelle. En attente de validation.',
+        type: NotificationType.success,
+        timestamp: DateTime.now().subtract(const Duration(hours: 2)),
+        routeTarget: '/subscriptions',
+        isRead: true,
+      ),
+    ]);
+  }
+
+  // ==========================================
+  // GESTION DES NOTIFICATIONS
+  // ==========================================
+
+  void addNotification({
+    required String title,
+    required String message,
+    NotificationType type = NotificationType.info,
+    String? routeTarget,
+  }) {
+    _notifications.insert(
+      0,
+      AppNotificationModel(
+        id: 'NOTIF-${DateTime.now().millisecondsSinceEpoch}',
+        title: title,
+        message: message,
+        type: type,
+        timestamp: DateTime.now(),
+        routeTarget: routeTarget,
+        isRead: false,
+      ),
+    );
+    notifyListeners();
+  }
+
+  void markNotificationAsRead(String id) {
+    final idx = _notifications.indexWhere((n) => n.id == id);
+    if (idx != -1 && !_notifications[idx].isRead) {
+      _notifications[idx].isRead = true;
+      notifyListeners();
+    }
+  }
+
+  void markAllNotificationsAsRead() {
+    for (final n in _notifications) {
+      n.isRead = true;
+    }
+    notifyListeners();
+  }
+
+  void clearReadNotifications() {
+    _notifications.removeWhere((n) => n.isRead);
+    notifyListeners();
   }
 
   // ==========================================
@@ -508,6 +655,13 @@ class VeloSfDataService extends ChangeNotifier {
         timestamp: DateTime.now(),
         durationMinutes: 0,
       ),
+    );
+
+    addNotification(
+      title: 'Nouvelle location Abonné ($veloSerialNumber)',
+      message: 'Vélo $veloSerialNumber déverrouillé par la carte $userIdentifier.',
+      type: NotificationType.info,
+      routeTarget: '/rental',
     );
 
     notifyListeners();
@@ -616,6 +770,13 @@ class VeloSfDataService extends ChangeNotifier {
         timestamp: DateTime.now(),
         durationMinutes: 0,
       ),
+    );
+
+    addNotification(
+      title: 'Nouvelle location Abonné ($veloSerialNumber)',
+      message: 'Vélo $veloSerialNumber déverrouillé par la carte $userIdentifier.',
+      type: NotificationType.info,
+      routeTarget: '/rental',
     );
 
     notifyListeners();

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../models/fournisseur_model.dart';
 import '../../services/fournisseur_service.dart';
 import '../../widgets/app_navbar.dart';
+import '../../widgets/app_shell.dart';
 import '../../utils/validators.dart';
 
 class GestionFournisseursScreen extends StatefulWidget {
@@ -306,21 +307,20 @@ class _GestionFournisseursScreenState extends State<GestionFournisseursScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
-      appBar: const AppNavbar(activeRoute: '/fournisseurs'),
+    return AppShell(
+      activeRoute: '/fournisseurs',
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(28.0),
         child: Container(
           decoration: BoxDecoration(
             color: Colors.white,
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(16),
             border: Border.all(color: const Color(0xFFE2E8F0)),
             boxShadow: const [
               BoxShadow(
-                color: Colors.black12,
-                blurRadius: 4,
-                offset: Offset(0, 2),
+                color: Color(0x06000000),
+                blurRadius: 8,
+                offset: Offset(0, 3),
               ),
             ],
           ),

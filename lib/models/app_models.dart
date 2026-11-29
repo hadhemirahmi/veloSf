@@ -48,6 +48,10 @@ class StationModel {
   final double latitude;
   final double longitude;
   int currentBikes;
+  final String? code;
+  final String? category;
+  int brokenBikes;
+  final String? lastUpdate;
 
   StationModel({
     required this.id,
@@ -57,6 +61,10 @@ class StationModel {
     required this.latitude,
     required this.longitude,
     required this.currentBikes,
+    this.code,
+    this.category,
+    this.brokenBikes = 0,
+    this.lastUpdate = "Il y a 2 min",
   });
 
   double get fillRate => capacity > 0 ? (currentBikes / capacity) * 100 : 0;
@@ -64,6 +72,16 @@ class StationModel {
   bool get isEmpty => currentBikes == 0;
   bool get isCriticalEmpty => fillRate < 15;
   bool get isCriticalFull => fillRate > 85;
+  bool get isUnderSupplied => fillRate < 15;
+  bool get isOverSaturated => fillRate > 85;
+  bool get isBalanced => fillRate >= 15 && fillRate <= 85;
+
+  String get statusLabel {
+    if (isUnderSupplied) return "Sous-alimentée";
+    if (isOverSaturated) return "Sursaturée";
+    return "Équilibrée";
+  }
+
   int get availableSlots => (capacity - currentBikes) > 0 ? (capacity - currentBikes) : 0;
   bool get hasAvailableSlot => currentBikes < capacity;
   bool get hasAvailableBike => currentBikes > 0;
@@ -369,4 +387,35 @@ class CarteModel {
   });
 
   bool get isActive => etat == 'Active' && DateTime.now().isBefore(dateExpiration);
+}
+
+// ==========================================
+// SYSTÈME DE NOTIFICATIONS EN TEMPS RÉEL
+// ==========================================
+
+enum NotificationType {
+  urgent,   // Rouge : Sous-alimentation critique ou panne grave
+  warning,  // Orange : Station sursaturée ou avertissement
+  info,     // Bleu : Nouvelle mission, trajet ou info générale
+  success,  // Vert : Validation, restitution ou réparation clôturée
+}
+
+class AppNotificationModel {
+  final String id;
+  final String title;
+  final String message;
+  final NotificationType type;
+  final DateTime timestamp;
+  final String? routeTarget; // Route vers laquelle rediriger au clic
+  bool isRead;
+
+  AppNotificationModel({
+    required this.id,
+    required this.title,
+    required this.message,
+    required this.type,
+    required this.timestamp,
+    this.routeTarget,
+    this.isRead = false,
+  });
 }

@@ -4,6 +4,7 @@ import '../models/app_models.dart';
 import '../services/data_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/validators.dart';
+import '../widgets/app_shell.dart';
 
 class ReturnBikeScreen extends StatefulWidget {
   const ReturnBikeScreen({super.key});
@@ -44,38 +45,45 @@ class _ReturnBikeScreenState extends State<ReturnBikeScreen>
   @override
   Widget build(BuildContext context) {
     final tr = LocalizationService.instance.tr;
-    final isRtl = LocalizationService.instance.isRTL;
     final data = VeloSfDataService.instance;
 
-    return Directionality(
-      textDirection: isRtl ? TextDirection.rtl : TextDirection.ltr,
-      child: Scaffold(
-        appBar: AppBar(
-          title: Text(tr('returnTitle')),
-          bottom: TabBar(
-            controller: _tabController,
-            indicatorColor: AppTheme.accentOrange,
-            indicatorWeight: 3,
-            labelColor: Colors.white,
-            unselectedLabelColor: Colors.white70,
-            tabs: [
-              Tab(icon: const Icon(Icons.credit_card), text: tr('returnOccasionalTitle')),
-              Tab(icon: const Icon(Icons.report_problem), text: tr('returnDefectiveTitle')),
-            ],
-          ),
-        ),
-        body: ListenableBuilder(
-          listenable: data,
-          builder: (context, _) {
-            return TabBarView(
+    return AppShell(
+      activeRoute: '/return',
+      body: Column(
+        children: [
+          Container(
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              border: Border(bottom: BorderSide(color: Color(0xFFE2E8F0))),
+            ),
+            child: TabBar(
               controller: _tabController,
-              children: [
-                _buildOccasionalReturnTab(context, tr, data),
-                _buildDefectiveBikeExchangeTab(context, tr, data),
+              indicatorColor: AppTheme.accentOrange,
+              indicatorWeight: 3,
+              labelColor: AppTheme.primaryBlue,
+              unselectedLabelColor: const Color(0xFF64748B),
+              labelStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+              tabs: [
+                Tab(icon: const Icon(Icons.credit_card), text: tr('returnOccasionalTitle')),
+                Tab(icon: const Icon(Icons.report_problem), text: tr('returnDefectiveTitle')),
               ],
-            );
-          },
-        ),
+            ),
+          ),
+          Expanded(
+            child: ListenableBuilder(
+              listenable: data,
+              builder: (context, _) {
+                return TabBarView(
+                  controller: _tabController,
+                  children: [
+                    _buildOccasionalReturnTab(context, tr, data),
+                    _buildDefectiveBikeExchangeTab(context, tr, data),
+                  ],
+                );
+              },
+            ),
+          ),
+        ],
       ),
     );
   }

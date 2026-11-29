@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../services/auth_service.dart';
+import 'velosf_logo.dart';
 
 class AppNavbar extends StatelessWidget implements PreferredSizeWidget {
   final String activeRoute;
@@ -28,28 +29,7 @@ class AppNavbar extends StatelessWidget implements PreferredSizeWidget {
             onTap: () {
               Navigator.pushReplacementNamed(context, '/');
             },
-            child: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(4),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFEA6A10),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: const Icon(Icons.pedal_bike, color: Colors.white, size: 22),
-                ),
-                const SizedBox(width: 10),
-                const Text(
-                  'VELOSF',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 1.2,
-                  ),
-                ),
-              ],
-            ),
+            child: const VeloSfLogo(size: 32, darkMode: true),
           ),
 
           // Menu de navigation

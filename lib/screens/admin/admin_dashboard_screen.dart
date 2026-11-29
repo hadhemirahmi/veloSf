@@ -1,14 +1,13 @@
 import 'package:flutter/material.dart';
-import '../../widgets/app_navbar.dart';
+import '../../widgets/app_shell.dart';
 
 class AdminDashboardScreen extends StatelessWidget {
   const AdminDashboardScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
-      appBar: const AppNavbar(activeRoute: '/admin'),
+    return AppShell(
+      activeRoute: '/admin',
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(32.0),
         child: Column(

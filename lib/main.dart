@@ -37,6 +37,7 @@ void main() async {
     MultiProvider(
       providers: [
         ChangeNotifierProvider(create: (_) => AuthService()),
+        ChangeNotifierProvider.value(value: VeloSfDataService.instance),
       ],
       child: const VeloSfApp(),
     ),

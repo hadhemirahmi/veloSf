@@ -6,6 +6,7 @@ import '../../services/velo_service.dart';
 import '../../services/station_service.dart';
 import '../../services/fournisseur_service.dart';
 import '../../widgets/app_navbar.dart';
+import '../../widgets/app_shell.dart';
 import '../../utils/validators.dart';
 
 class GestionVelosScreen extends StatefulWidget {
@@ -590,21 +591,20 @@ class _GestionVelosScreenState extends State<GestionVelosScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
-      appBar: const AppNavbar(activeRoute: '/velos'),
+    return AppShell(
+      activeRoute: '/velos',
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(28.0),
         child: Container(
           decoration: BoxDecoration(
             color: Colors.white,
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(16),
             border: Border.all(color: const Color(0xFFE2E8F0)),
             boxShadow: const [
               BoxShadow(
-                color: Colors.black12,
-                blurRadius: 4,
-                offset: Offset(0, 2),
+                color: Color(0x06000000),
+                blurRadius: 8,
+                offset: Offset(0, 3),
               ),
             ],
           ),
@@ -842,7 +842,7 @@ class _GestionVelosScreenState extends State<GestionVelosScreen> {
       decoration: BoxDecoration(
         color: color.withOpacity(0.12),
         borderRadius: BorderRadius.circular(4),
-        border: Border.all(color: color.withOpacity(0.4)),
+        border: Border.all(color: color.withValues(alpha: 0.4)),
       ),
       child: Text(
         etat,

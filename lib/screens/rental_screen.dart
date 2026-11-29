@@ -7,6 +7,7 @@ import '../services/jwt_service.dart';
 import '../theme/app_theme.dart';
 import '../l10n/app_translations.dart';
 import '../utils/validators.dart';
+import '../widgets/app_shell.dart';
 
 class RentalScreen extends StatefulWidget {
   final int initialTabIndex;
@@ -37,38 +38,48 @@ class _RentalScreenState extends State<RentalScreen> with SingleTickerProviderSt
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(AppTranslations.t(context, 'rentalTitle')),
-        bottom: TabBar(
-          controller: _tabController,
-          indicatorColor: AppTheme.accentOrange,
-          indicatorWeight: 3.5,
-          labelColor: Colors.white,
-          unselectedLabelColor: Colors.white70,
-          labelStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-          tabs: [
-            Tab(
-              icon: const Icon(Icons.badge_outlined),
-              text: AppTranslations.t(context, 'rentalSubscriberTab'),
+    return AppShell(
+      activeRoute: '/rental',
+      body: Column(
+        children: [
+          Container(
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              border: Border(bottom: BorderSide(color: Color(0xFFE2E8F0))),
             ),
-            Tab(
-              icon: const Icon(Icons.confirmation_number_outlined),
-              text: AppTranslations.t(context, 'rentalOccasionalTab'),
+            child: TabBar(
+              controller: _tabController,
+              indicatorColor: AppTheme.accentOrange,
+              indicatorWeight: 3.5,
+              labelColor: AppTheme.primaryBlue,
+              unselectedLabelColor: const Color(0xFF64748B),
+              labelStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+              tabs: [
+                Tab(
+                  icon: const Icon(Icons.badge_outlined),
+                  text: AppTranslations.t(context, 'rentalSubscriberTab'),
+                ),
+                Tab(
+                  icon: const Icon(Icons.confirmation_number_outlined),
+                  text: AppTranslations.t(context, 'rentalOccasionalTab'),
+                ),
+                Tab(
+                  icon: const Icon(Icons.near_me_outlined),
+                  text: AppTranslations.t(context, 'rentalDepositTab'),
+                ),
+              ],
             ),
-            Tab(
-              icon: const Icon(Icons.near_me_outlined),
-              text: AppTranslations.t(context, 'rentalDepositTab'),
+          ),
+          Expanded(
+            child: TabBarView(
+              controller: _tabController,
+              children: const [
+                _AbonneRentalTab(),
+                _OccasionnelRentalTab(),
+                _DepotVeloTab(),
+              ],
             ),
-          ],
-        ),
-      ),
-      body: TabBarView(
-        controller: _tabController,
-        children: const [
-          _AbonneRentalTab(),
-          _OccasionnelRentalTab(),
-          _DepotVeloTab(),
+          ),
         ],
       ),
     );

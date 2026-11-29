@@ -1,19 +1,29 @@
 import 'package:flutter/material.dart';
 
 class AppTheme {
-  // Brand Colors matching Compte Rendu & Figma
+  // Brand Colors matching Compte Rendu & uploaded Figma Master Design
   static const Color primaryBlue = Color(0xFF0F2A5C);
   static const Color royalBlue = Color(0xFF1D4ED8);
   static const Color accentOrange = Color(0xFFEA6A10);
   static const Color secondaryOrange = Color(0xFFF57C00);
-  static const Color lightBlueBg = Color(0xFFF4F7FC);
-  static const Color darkCard = Color(0xFF132238);
+  static const Color lightBlueBg = Color(0xFFF8FAFC);
+  static const Color sidebarBg = Color(0xFFF4F7FC);
   static const Color cardBg = Colors.white;
-  static const Color textDark = Color(0xFF1E293B);
+  static const Color cardBorder = Color(0xFFE2E8F0);
+  
+  static const Color textDark = Color(0xFF0F172A);
+  static const Color textBody = Color(0xFF334155);
   static const Color textMuted = Color(0xFF64748B);
+  
   static const Color successGreen = Color(0xFF10B981);
   static const Color warningAmber = Color(0xFFF59E0B);
-  static const Color errorRed = Color(0xFFEF4444);
+  static const Color errorRed = Color(0xFFDC2626);
+
+  // Soft Tint Backgrounds for Cards & Badges
+  static const Color blueTint = Color(0xFFEFF6FF);
+  static const Color orangeTint = Color(0xFFFFF7ED);
+  static const Color redTint = Color(0xFFFEF2F2);
+  static const Color grayTint = Color(0xFFF1F5F9);
 
   static ThemeData get lightTheme {
     return ThemeData(
@@ -41,11 +51,10 @@ class AppTheme {
       ),
       cardTheme: CardThemeData(
         color: cardBg,
-        elevation: 1.5,
-        shadowColor: primaryBlue.withValues(alpha: 0.08),
+        elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: Colors.blueGrey.shade100, width: 0.8),
+          side: const BorderSide(color: cardBorder, width: 1.0),
         ),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
