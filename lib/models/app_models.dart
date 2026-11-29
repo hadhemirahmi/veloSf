@@ -71,16 +71,16 @@ class StationModel {
   factory StationModel.fromMap(Map<String, dynamic> data, String id) {
     return StationModel(
       id: id,
-      name: (data['name'] as String?) ?? '',
-      address: (data['address'] as String?) ?? '',
-      capacity: (data['capacity'] as num?)?.toInt() ?? 0,
-      latitude: (data['latitude'] as num?)?.toDouble() ?? 0.0,
-      longitude: (data['longitude'] as num?)?.toDouble() ?? 0.0,
+      name: (data['name'] as String?) ?? (data['nom'] as String?) ?? '',
+      address: (data['address'] as String?) ?? (data['adresse'] as String?) ?? '',
+      capacity: ((data['capacity'] ?? data['capacite']) as num?)?.toInt() ?? 0,
+      latitude: (data['latitude'] as num?)?.toDouble() ?? 34.7405,
+      longitude: (data['longitude'] as num?)?.toDouble() ?? 10.7602,
       currentBikes: (data['currentBikes'] as num?)?.toInt() ?? 0,
       code: data['code'] as String?,
       category: data['category'] as String?,
       brokenBikes: (data['brokenBikes'] as num?)?.toInt() ?? 0,
-      lastUpdate: data['lastUpdate'] as String? ?? 'Il y a 2 min',
+      lastUpdate: data['lastUpdate'] as String? ?? 'En ligne',
     );
   }
 
@@ -141,6 +141,42 @@ class BikeModel {
     this.status = BikeStatus.disponible,
     this.decommissionReason,
   });
+
+  /// Reconstruit un BikeModel depuis un document Firestore ('velos' ou 'Velos')
+  factory BikeModel.fromMap(Map<String, dynamic> data, String id) {
+    BikeStatus parseStatus(String? raw) {
+      switch (raw?.toLowerCase()) {
+        case 'loue':
+        case 'loué':
+          return BikeStatus.loue;
+        case 'enpanne':
+        case 'en panne':
+          return BikeStatus.enPanne;
+        case 'enreparation':
+        case 'en réparation':
+        case 'en reparation':
+          return BikeStatus.enReparation;
+        case 'horsservice':
+        case 'hors service':
+        case 'déclassé':
+        case 'declasse':
+          return BikeStatus.horsService;
+        default:
+          return BikeStatus.disponible;
+      }
+    }
+
+    return BikeModel(
+      id: id,
+      serialNumber: (data['serialNumber'] as String?) ?? (data['numeroSerie'] as String?) ?? id,
+      color: (data['color'] as String?) ?? (data['couleur'] as String?) ?? '',
+      type: (data['type'] as String?) ?? 'Ville',
+      supplier: (data['supplier'] as String?) ?? (data['fournisseurNom'] as String?) ?? '',
+      stationId: (data['stationId'] as String?) ?? '',
+      status: parseStatus((data['status'] as String?) ?? (data['etat'] as String?)),
+      decommissionReason: data['decommissionReason'] as String?,
+    );
+  }
 }
 
 class ComplaintModel {
@@ -317,6 +353,22 @@ class RentalMovementModel {
     required this.timestamp,
     required this.durationMinutes,
   });
+
+  /// Reconstruit un RentalMovementModel depuis un document Firestore
+  factory RentalMovementModel.fromMap(Map<String, dynamic> data, String id) {
+    return RentalMovementModel(
+      id: id,
+      bikeSerialNumber: (data['bikeSerialNumber'] as String?) ?? '',
+      userIdentifier: (data['userIdentifier'] as String?) ?? '',
+      userType: (data['userType'] as String?) ?? 'Abonné',
+      stationId: (data['stationId'] as String?) ?? '',
+      type: (data['type'] as String?) ?? 'Départ',
+      timestamp: data['timestamp'] != null
+          ? DateTime.tryParse(data['timestamp'] as String) ?? DateTime.now()
+          : DateTime.now(),
+      durationMinutes: (data['durationMinutes'] as num?)?.toInt() ?? 0,
+    );
+  }
 }
 
 // ==========================================

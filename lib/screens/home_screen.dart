@@ -5,7 +5,7 @@ import '../services/auth_service.dart';
 import '../services/data_service.dart';
 import 'admin/admin_dashboard_screen.dart';
 import 'client/client_home_screen.dart';
-import 'stations/consultation_stations_screen.dart';
+import 'technician/technician_dashboard_screen.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
@@ -28,7 +28,7 @@ class HomeScreen extends StatelessWidget {
       case UserRole.admin:
         return const AdminDashboardScreen();
       case UserRole.technician:
-        return const ConsultationStationsScreen();
+        return const TechnicianDashboardScreen();
       case UserRole.subscriber:
       case UserRole.occasional:
         return const ClientHomeScreen();

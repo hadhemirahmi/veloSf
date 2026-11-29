@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../l10n/app_translations.dart';
 import '../models/app_models.dart';
+import '../services/auth_service.dart';
 import '../services/data_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/validators.dart';
@@ -14,8 +16,9 @@ class SubscriptionsAndMovementsScreen extends StatefulWidget {
 }
 
 class _SubscriptionsAndMovementsScreenState extends State<SubscriptionsAndMovementsScreen>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   late TabController _tabController;
+  bool _isAdminMode = false;
   final _subFormKey = GlobalKey<FormState>();
 
   final _nameController = TextEditingController(text: 'Khadija Jaraya');
@@ -30,7 +33,8 @@ class _SubscriptionsAndMovementsScreenState extends State<SubscriptionsAndMoveme
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
+    _isAdminMode = context.read<AuthService>().activeUserRole == UserRole.admin;
+    _tabController = TabController(length: _isAdminMode ? 3 : 2, vsync: this);
   }
 
   @override
@@ -46,8 +50,14 @@ class _SubscriptionsAndMovementsScreenState extends State<SubscriptionsAndMoveme
 
   @override
   Widget build(BuildContext context) {
-    final tr = LocalizationService.instance.tr;
+    final tr = context.watch<LocalizationService>().tr;
     final data = VeloSfDataService.instance;
+    final isAdmin = context.watch<AuthService>().activeUserRole == UserRole.admin;
+    if (isAdmin != _isAdminMode) {
+      _isAdminMode = isAdmin;
+      _tabController.dispose();
+      _tabController = TabController(length: isAdmin ? 3 : 2, vsync: this);
+    }
 
     return AppShell(
       activeRoute: '/subscriptions',
@@ -67,7 +77,8 @@ class _SubscriptionsAndMovementsScreenState extends State<SubscriptionsAndMoveme
               unselectedLabelColor: const Color(0xFF64748B),
               labelStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
               tabs: [
-                Tab(icon: const Icon(Icons.how_to_reg), text: tr('navSubscriptions')),
+                if (isAdmin)
+                  Tab(icon: const Icon(Icons.how_to_reg), text: tr('navSubscriptions')),
                 Tab(icon: const Icon(Icons.post_add), text: tr('subRequestTitle')),
                 Tab(icon: const Icon(Icons.history_toggle_off), text: tr('navMovements')),
               ],
@@ -80,7 +91,8 @@ class _SubscriptionsAndMovementsScreenState extends State<SubscriptionsAndMoveme
                 return TabBarView(
                   controller: _tabController,
                   children: [
-                    _buildApplicationsListTab(context, tr, data),
+                    if (isAdmin)
+                      _buildApplicationsListTab(context, tr, data),
                     _buildSubmitApplicationTab(context, tr, data),
                     _buildMovementsTab(context, tr, data),
                   ],

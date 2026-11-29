@@ -88,8 +88,9 @@ class AuthService extends ChangeNotifier {
         final doc = querySnapshot.docs.first;
         email = doc.data()['email'] ?? '${numeroCarte.trim()}@velosf.tn';
       } else {
-        // Fallback email conventionné pour VELOSF
-        email = '${numeroCarte.trim()}@velosf.tn';
+        // Fallback email conventionné pour VELOSF (ne pas ajouter @velosf.tn si c'est déjà un e-mail)
+        final input = numeroCarte.trim();
+        email = input.contains('@') ? input : '$input@velosf.tn';
       }
 
       // 2. Authentification Firebase Authentication (Jeton JWT)
@@ -145,6 +146,8 @@ class AuthService extends ChangeNotifier {
       await JwtService.instance.saveActiveToken(token);
       await PrefsService.instance.setUserCard(_currentUser!.numeroCarte);
       VeloSfDataService.instance.switchRole(_mapRoleToEnum(_currentUser!.role));
+      await VeloSfDataService.instance.loadFromFirestore();
+      VeloSfDataService.instance.startFirestoreSync();
 
       _isLoading = false;
       notifyListeners();
@@ -270,6 +273,8 @@ class AuthService extends ChangeNotifier {
       );
 
       setDemonstrationUser(newUser);
+      await VeloSfDataService.instance.loadFromFirestore();
+      VeloSfDataService.instance.startFirestoreSync();
       _isLoading = false;
       notifyListeners();
       return null;

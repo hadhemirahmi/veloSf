@@ -133,6 +133,9 @@ class _AbonneRentalTabState extends State<_AbonneRentalTab> {
     _pinController.text = "1234";
 
     final data = context.read<VeloSfDataService>();
+    if (data.stations.isEmpty && !data.isLoadingStations) {
+      data.loadFromFirestore();
+    }
     if (data.stations.isNotEmpty) {
       _selectedStationId = data.stations.first.id;
     }
@@ -149,7 +152,9 @@ class _AbonneRentalTabState extends State<_AbonneRentalTab> {
 
   Future<void> _handleRental() async {
     if (!_formKey.currentState!.validate()) return;
-    if (_selectedStationId == null) {
+    final data = context.read<VeloSfDataService>();
+    final stationId = _selectedStationId ?? (data.stations.isNotEmpty ? data.stations.first.id : null);
+    if (stationId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text("Veuillez sélectionner une station de départ")),
       );
@@ -162,12 +167,11 @@ class _AbonneRentalTabState extends State<_AbonneRentalTab> {
       return;
     }
 
-    final data = context.read<VeloSfDataService>();
     final duration = int.tryParse(_durationController.text.trim()) ?? 2;
 
     final location = await data.louerVeloAbonne(
       veloSerialNumber: _selectedBikeSerial!,
-      stationDepartId: _selectedStationId!,
+      stationDepartId: stationId,
       userIdentifier: _carteController.text.trim(),
       dureeHeures: duration,
     );
@@ -201,8 +205,13 @@ class _AbonneRentalTabState extends State<_AbonneRentalTab> {
   @override
   Widget build(BuildContext context) {
     final data = context.watch<VeloSfDataService>();
+    final safeStationId = data.stations.any((s) => s.id == _selectedStationId)
+        ? _selectedStationId
+        : (data.stations.isNotEmpty ? data.stations.first.id : null);
     final availableBikes = data.bikes.where((b) {
-      return b.stationId == _selectedStationId && b.status == BikeStatus.disponible;
+      return safeStationId != null &&
+          b.stationId == safeStationId &&
+          b.status == BikeStatus.disponible;
     }).toList();
 
     return SingleChildScrollView(
@@ -318,7 +327,8 @@ class _AbonneRentalTabState extends State<_AbonneRentalTab> {
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
-                      initialValue: _selectedStationId,
+                      isExpanded: true,
+                      value: safeStationId,
                       decoration: const InputDecoration(
                         labelText: "Station de départ *",
                         prefixIcon: Icon(Icons.storefront_outlined),
@@ -428,7 +438,7 @@ class _AbonneRentalTabState extends State<_AbonneRentalTab> {
                 title: "Location Active Confirmée",
                 details: [
                   "Vélo : ${_activeLocation!.veloSerialNumber}",
-                  "Station : ${data.stations.firstWhere((s) => s.id == _activeLocation!.stationDepartId).name}",
+                  "Station : ${data.stations.where((s) => s.id == _activeLocation!.stationDepartId).map((s) => s.name).firstOrNull ?? _activeLocation!.stationDepartId}",
                   "Heure de début : ${_formatTime(_activeLocation!.dateHeureDebut)}",
                   "Statut : EN COURS (Frais inclus dans l'abonnement annuel)",
                 ],
@@ -482,9 +492,9 @@ class _OccasionnelRentalTabState extends State<_OccasionnelRentalTab> {
   void initState() {
     super.initState();
     final data = context.read<VeloSfDataService>();
-    if (data.stations.length >= 2) {
-      _stationDepartId = data.stations[0].id;
-      _stationDestId = data.stations[2].id;
+    if (data.stations.isNotEmpty) {
+      _stationDepartId = data.stations.first.id;
+      _stationDestId = data.stations.length >= 2 ? data.stations[1].id : data.stations.first.id;
     }
     _nomController.text = "Ben Salem";
     _prenomController.text = "Mohamed";
@@ -504,7 +514,13 @@ class _OccasionnelRentalTabState extends State<_OccasionnelRentalTab> {
 
   Future<void> _handlePaymentAndUnlock() async {
     if (!_formKey.currentState!.validate()) return;
-    if (_stationDepartId == null || _stationDestId == null) {
+    final data = context.read<VeloSfDataService>();
+    final departId = _stationDepartId ?? (data.stations.isNotEmpty ? data.stations.first.id : null);
+    final destId = _stationDestId ??
+        (data.stations.length >= 2
+            ? data.stations[1].id
+            : (data.stations.isNotEmpty ? data.stations.first.id : null));
+    if (departId == null || destId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text("Veuillez sélectionner les stations de départ et d'arrivée")),
       );
@@ -523,7 +539,6 @@ class _OccasionnelRentalTabState extends State<_OccasionnelRentalTab> {
     await Future.delayed(const Duration(milliseconds: 600));
 
     if (!mounted) return;
-    final data = context.read<VeloSfDataService>();
     final duration = int.tryParse(_durationController.text.trim()) ?? 1;
 
     final location = await data.louerVeloOccasionnel(
@@ -531,8 +546,8 @@ class _OccasionnelRentalTabState extends State<_OccasionnelRentalTab> {
       prenom: _prenomController.text.trim(),
       pieceIdentite: _cinController.text.trim(),
       telephone: _phoneController.text.trim(),
-      stationDepartId: _stationDepartId!,
-      stationDestinationId: _stationDestId!,
+      stationDepartId: departId,
+      stationDestinationId: destId,
       dureeHeures: duration,
       veloSerialNumber: _selectedBikeSerial!,
       modePaiement: _modePaiement,
@@ -669,7 +684,10 @@ class _OccasionnelRentalTabState extends State<_OccasionnelRentalTab> {
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
-                      initialValue: _stationDepartId,
+                      isExpanded: true,
+                      value: data.stations.any((s) => s.id == _stationDepartId)
+                          ? _stationDepartId
+                          : (data.stations.isNotEmpty ? data.stations.first.id : null),
                       decoration: const InputDecoration(
                         labelText: "Station de départ *",
                         prefixIcon: Icon(Icons.flight_takeoff),
@@ -678,7 +696,7 @@ class _OccasionnelRentalTabState extends State<_OccasionnelRentalTab> {
                       items: data.stations.map((s) {
                         return DropdownMenuItem(
                           value: s.id,
-                          child: Text("${s.name} (${s.currentBikes} vélos)"),
+                          child: Text("${s.name} (${s.currentBikes} vélos)", overflow: TextOverflow.ellipsis),
                         );
                       }).toList(),
                       onChanged: (val) {
@@ -690,7 +708,12 @@ class _OccasionnelRentalTabState extends State<_OccasionnelRentalTab> {
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
-                      initialValue: _stationDestId,
+                      isExpanded: true,
+                      value: data.stations.any((s) => s.id == _stationDestId)
+                          ? _stationDestId
+                          : (data.stations.length >= 2
+                              ? data.stations[1].id
+                              : (data.stations.isNotEmpty ? data.stations.first.id : null)),
                       decoration: const InputDecoration(
                         labelText: "Station de destination prévue *",
                         prefixIcon: Icon(Icons.flight_land),
@@ -699,7 +722,7 @@ class _OccasionnelRentalTabState extends State<_OccasionnelRentalTab> {
                       items: data.stations.map((s) {
                         return DropdownMenuItem(
                           value: s.id,
-                          child: Text("${s.name} (${s.availableSlots} bornes libres)"),
+                          child: Text("${s.name} (${s.availableSlots} bornes libres)", overflow: TextOverflow.ellipsis),
                         );
                       }).toList(),
                       onChanged: (val) => setState(() => _stationDestId = val),

@@ -23,6 +23,17 @@ class _ConsultationStationsScreenState
   bool _isGridView = true;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final data = VeloSfDataService.instance;
+      if (data.stations.isEmpty && !data.isLoadingStations) {
+        data.loadFromFirestore();
+      }
+    });
+  }
+
+  @override
   void dispose() {
     _filterController.dispose();
     super.dispose();
@@ -110,7 +121,61 @@ class _ConsultationStationsScreenState
                 ],
               ),
               const SizedBox(height: 16),
+            ] else ...[
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 12,
+                runSpacing: 8,
+                children: [
+                  Text(
+                    tr('consultStations'),
+                    style: const TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w900,
+                      color: AppTheme.primaryBlue,
+                    ),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: data.isLoadingStations ? null : () => data.loadFromFirestore(),
+                    icon: const Icon(Icons.refresh, size: 18),
+                    label: const Text('Actualiser'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
             ],
+            if (data.isLoadingStations)
+              const Padding(
+                padding: EdgeInsets.only(bottom: 12),
+                child: LinearProgressIndicator(),
+              ),
+            if (data.lastFirestoreError != null)
+              Container(
+                margin: const EdgeInsets.only(bottom: 14),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppTheme.errorRed.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: AppTheme.errorRed.withValues(alpha: 0.4)),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.cloud_off, color: AppTheme.errorRed),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Erreur Firestore : ${data.lastFirestoreError}',
+                        style: const TextStyle(color: AppTheme.errorRed, fontSize: 12.5),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => data.loadFromFirestore(),
+                      child: const Text('Réessayer'),
+                    ),
+                  ],
+                ),
+              ),
             // ==========================================
             // 1. KPI SUMMARY CARDS (Image 1)
             // ==========================================

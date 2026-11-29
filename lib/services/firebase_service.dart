@@ -65,6 +65,15 @@ class FirebaseService {
   CollectionReference<Map<String, dynamic>>? get stationsRef =>
       _firestore?.collection('Stations');
 
+  CollectionReference<Map<String, dynamic>>? get legacyStationsRef =>
+      _firestore?.collection('stations');
+
+  CollectionReference<Map<String, dynamic>>? get bikesRef =>
+      _firestore?.collection('velos');
+
+  CollectionReference<Map<String, dynamic>>? get legacyBikesRef =>
+      _firestore?.collection('Velos');
+
   CollectionReference<Map<String, dynamic>>? get complaintsRef =>
       _firestore?.collection('Reclamations');
 
@@ -304,6 +313,26 @@ class FirebaseService {
       await stationsRef!.doc(stationId).delete();
     } catch (e) {
       debugPrint('Error deleting station from Firestore: $e');
+    }
+  }
+
+  /// Met à jour un vélo dans Firestore ('velos')
+  Future<void> saveBike(BikeModel bike) async {
+    if (!_isInitialized || bikesRef == null) return;
+    try {
+      await bikesRef!.doc(bike.id).set({
+        'numeroSerie': bike.serialNumber,
+        'serialNumber': bike.serialNumber,
+        'couleur': bike.color,
+        'type': bike.type,
+        'fournisseurNom': bike.supplier,
+        'stationId': bike.stationId,
+        'etat': bike.status.name,
+        'status': bike.status.name,
+        'decommissionReason': bike.decommissionReason,
+      }, SetOptions(merge: true));
+    } catch (e) {
+      debugPrint('Error writing bike to Firestore: $e');
     }
   }
 

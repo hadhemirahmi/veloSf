@@ -227,6 +227,11 @@ class AppTranslations {
       'addUser': 'Ajouter utilisateur',
       'changeRole': 'Modifier le rôle',
       'singleAdminNotice': 'Responsable unique : un seul compte Administrateur est autorisé et gère les rôles de toute l\'application.',
+
+      // Espace Technicien
+      'techTitle': 'Espace Technicien — VÉLOSF',
+      'techSubtitle': 'Maintenance atelier, rééquilibrage et suivi des stations.',
+      'techModules': 'Outils Technicien',
     },
     'ar': {
       // App & Common
@@ -452,6 +457,11 @@ class AppTranslations {
       'addUser': 'إضافة مستخدم',
       'changeRole': 'تغيير الدور',
       'singleAdminNotice': 'مسؤول وحيد: يُسمح بحساب مسؤول واحد فقط لإدارة أدوار جميع المستخدمين.',
+
+      // Espace Technicien
+      'techTitle': 'فضاء التقني — VÉLOSF',
+      'techSubtitle': 'صيانة الورشة، إعادة التوازن ومتابعة المحطات.',
+      'techModules': 'أدوات التقني',
     },
     'en': {
       // App & Common
@@ -677,6 +687,11 @@ class AppTranslations {
       'addUser': 'Add User',
       'changeRole': 'Change Role',
       'singleAdminNotice': 'Single Manager rule: only one Administrator account is allowed and manages all app roles.',
+
+      // Technician Workspace
+      'techTitle': 'Technician Workspace — VÉLOSF',
+      'techSubtitle': 'Workshop maintenance, rebalancing, and station monitoring.',
+      'techModules': 'Technician Tools',
     },
   };
 

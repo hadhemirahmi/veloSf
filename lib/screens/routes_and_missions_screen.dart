@@ -119,8 +119,10 @@ class _RoutesAndMissionsScreenState extends State<RoutesAndMissionsScreen>
           ...data.missions.map((mission) {
             final route = data.routes.firstWhere((r) => r.id == mission.routeId, orElse: () => data.routes.first);
             final truck = data.trucks.firstWhere((t) => t.id == mission.truckId, orElse: () => data.trucks.first);
-            final srcStation = data.stations.firstWhere((s) => s.id == route.sourceStationId, orElse: () => data.stations.first);
-            final dstStation = data.stations.firstWhere((s) => s.id == route.destStationId, orElse: () => data.stations.first);
+            final srcMatches = data.stations.where((s) => s.id == route.sourceStationId);
+            final dstMatches = data.stations.where((s) => s.id == route.destStationId);
+            final srcName = srcMatches.isNotEmpty ? srcMatches.first.name : route.sourceStationId;
+            final dstName = dstMatches.isNotEmpty ? dstMatches.first.name : route.destStationId;
 
             return Card(
               margin: const EdgeInsets.only(bottom: 14),
@@ -142,7 +144,7 @@ class _RoutesAndMissionsScreenState extends State<RoutesAndMissionsScreen>
                   Row(children: [
                     const Icon(Icons.alt_route, size: 18, color: AppTheme.primaryBlue),
                     const SizedBox(width: 8),
-                    Expanded(child: Text('${srcStation.name} ➔ ${dstStation.name}', style: const TextStyle(fontWeight: FontWeight.w600))),
+                    Expanded(child: Text('$srcName ➔ $dstName', style: const TextStyle(fontWeight: FontWeight.w600))),
                   ]),
                   const SizedBox(height: 6),
                   Row(children: [
@@ -297,8 +299,10 @@ class _RoutesAndMissionsScreenState extends State<RoutesAndMissionsScreen>
         ),
         const SizedBox(height: 16),
         ...data.routes.map((route) {
-          final srcStation = data.stations.firstWhere((s) => s.id == route.sourceStationId, orElse: () => data.stations.first);
-          final dstStation = data.stations.firstWhere((s) => s.id == route.destStationId, orElse: () => data.stations.first);
+          final srcMatches = data.stations.where((s) => s.id == route.sourceStationId);
+          final dstMatches = data.stations.where((s) => s.id == route.destStationId);
+          final srcName = srcMatches.isNotEmpty ? srcMatches.first.name : route.sourceStationId;
+          final dstName = dstMatches.isNotEmpty ? dstMatches.first.name : route.destStationId;
           final truck = data.trucks.firstWhere((t) => t.id == route.truckId, orElse: () => data.trucks.first);
 
           return Card(
@@ -306,7 +310,7 @@ class _RoutesAndMissionsScreenState extends State<RoutesAndMissionsScreen>
             child: ListTile(
               leading: CircleAvatar(backgroundColor: AppTheme.primaryBlue.withValues(alpha: 0.1), child: const Icon(Icons.route, color: AppTheme.primaryBlue)),
               title: Text(route.name, style: const TextStyle(fontWeight: FontWeight.bold)),
-              subtitle: Text('${srcStation.name} ➔ ${dstStation.name}\nCamion: ${truck.modelName} • ${route.distanceKm} km (~${route.estimatedMinutes} min)'),
+              subtitle: Text('$srcName ➔ $dstName\nCamion: ${truck.modelName} • ${route.distanceKm} km (~${route.estimatedMinutes} min)'),
               trailing: IconButton(icon: const Icon(Icons.delete_outline, color: AppTheme.errorRed), onPressed: () => data.deleteRoute(route.id)),
             ),
           );

@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../../models/velo_model.dart';
-import '../../models/station_model.dart';
 import '../../models/fournisseur_model.dart';
+import '../../services/data_service.dart';
 import '../../services/velo_service.dart';
-import '../../services/station_service.dart';
 import '../../services/fournisseur_service.dart';
 import '../../widgets/app_shell.dart';
 import '../../utils/validators.dart';
@@ -17,11 +17,9 @@ class GestionVelosScreen extends StatefulWidget {
 
 class _GestionVelosScreenState extends State<GestionVelosScreen> {
   final VeloService _veloService = VeloService();
-  final StationService _stationService = StationService();
   final FournisseurService _fournisseurService = FournisseurService();
 
   VeloModel? _selectedVelo;
-  List<StationModel> _stations = [];
   List<FournisseurModel> _fournisseurs = [];
 
   @override
@@ -31,9 +29,10 @@ class _GestionVelosScreenState extends State<GestionVelosScreen> {
   }
 
   void _chargerDonneesAssociees() {
-    _stationService.getStationsStream().listen((stations) {
-      if (mounted) setState(() => _stations = stations);
-    });
+    final data = VeloSfDataService.instance;
+    if (data.stations.isEmpty && !data.isLoadingStations) {
+      data.loadFromFirestore();
+    }
     _fournisseurService.getFournisseursStream().listen((fournisseurs) {
       if (mounted) setState(() => _fournisseurs = fournisseurs);
     });
@@ -41,10 +40,11 @@ class _GestionVelosScreenState extends State<GestionVelosScreen> {
 
   // Dialog d'ajout de vélo (Figure 3.13)
   void _ouvrirDialogueAjouterVelo() {
+    final stations = VeloSfDataService.instance.stations;
     final serieController = TextEditingController();
     final couleurController = TextEditingController();
     final typeController = TextEditingController(text: 'Ville');
-    String? selectedStationId = _stations.isNotEmpty ? _stations.first.id : null;
+    String? selectedStationId = stations.isNotEmpty ? stations.first.id : null;
     String? selectedFournisseurId =
         _fournisseurs.isNotEmpty ? _fournisseurs.first.id : null;
     String? dialogError;
@@ -152,17 +152,18 @@ class _GestionVelosScreenState extends State<GestionVelosScreen> {
                       const Text('Station d\'affectation *',
                           style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
                       const SizedBox(height: 6),
-                      _stations.isEmpty
+                      stations.isEmpty
                           ? const Text(
-                              'Aucune station trouvée. Chargement des stations...',
+                              'Aucune station trouvée dans Firestore.',
                               style: TextStyle(color: Colors.orange, fontSize: 12),
                             )
                           : DropdownButtonFormField<String>(
+                              isExpanded: true,
                               initialValue: selectedStationId,
-                              items: _stations.map((s) {
+                              items: stations.map((s) {
                                 return DropdownMenuItem(
                                   value: s.id,
-                                  child: Text(s.nom),
+                                  child: Text(s.name, overflow: TextOverflow.ellipsis),
                                 );
                               }).toList(),
                               onChanged: (val) {
@@ -218,9 +219,9 @@ class _GestionVelosScreenState extends State<GestionVelosScreen> {
                       return;
                     }
 
-                    final stationNom = _stations
+                    final stationNom = stations
                         .firstWhere((s) => s.id == selectedStationId)
-                        .nom;
+                        .name;
                     final fournNom = _fournisseurs
                         .firstWhere((f) => f.id == selectedFournisseurId)
                         .nom;
@@ -339,12 +340,13 @@ class _GestionVelosScreenState extends State<GestionVelosScreen> {
                       ),
                       const SizedBox(height: 12),
                       DropdownButtonFormField<String>(
+                        isExpanded: true,
                         initialValue: selectedStationId.isNotEmpty &&
-                                _stations.any((s) => s.id == selectedStationId)
+                                VeloSfDataService.instance.stations.any((s) => s.id == selectedStationId)
                             ? selectedStationId
-                            : (_stations.isNotEmpty ? _stations.first.id : null),
-                        items: _stations.map((s) {
-                          return DropdownMenuItem(value: s.id, child: Text(s.nom));
+                            : (VeloSfDataService.instance.stations.isNotEmpty ? VeloSfDataService.instance.stations.first.id : null),
+                        items: VeloSfDataService.instance.stations.map((s) {
+                          return DropdownMenuItem(value: s.id, child: Text(s.name, overflow: TextOverflow.ellipsis));
                         }).toList(),
                         onChanged: (val) {
                           if (val != null) {
@@ -383,11 +385,11 @@ class _GestionVelosScreenState extends State<GestionVelosScreen> {
                       return;
                     }
 
-                    final stationNom = _stations
-                        .firstWhere((s) => s.id == selectedStationId,
-                            orElse: () => StationModel(
-                                id: '', nom: 'Centre', adresse: '', capacite: 0))
-                        .nom;
+                    final stationsList = VeloSfDataService.instance.stations;
+                    final stationNom = stationsList
+                        .where((s) => s.id == selectedStationId)
+                        .map((s) => s.name)
+                        .firstOrNull ?? '';
                     final fournNom = _fournisseurs
                         .firstWhere((f) => f.id == selectedFournisseurId,
                             orElse: () => FournisseurModel(
@@ -530,66 +532,9 @@ class _GestionVelosScreenState extends State<GestionVelosScreen> {
     );
   }
 
-  // Générateur de données de démonstration conformes Figure 3.3
-  Future<void> _injecterDonneesExemple() async {
-    // 1. Assurer la présence des stations
-    await _stationService.initialiserStationsParDefaut();
-
-    // 2. Assurer la présence des fournisseurs
-    await _fournisseurService.ajouterFournisseur(
-      nom: 'Fourn. A',
-      adresse: 'Sfax',
-      telephone: '70 000 000',
-      email: 'a@exemple.tn',
-    );
-    await _fournisseurService.ajouterFournisseur(
-      nom: 'Fourn. B',
-      adresse: 'Tunis',
-      telephone: '71 000 000',
-      email: 'b@exemple.tn',
-    );
-
-    // 3. Injecter les vélos de la Figure 3.3
-    await _veloService.ajouterVelo(
-      numeroSerie: 'VL-001',
-      couleur: 'Bleu',
-      type: 'Ville',
-      stationId: 'centre',
-      stationNom: 'Centre',
-      fournisseurId: 'f1',
-      fournisseurNom: 'Fourn. A',
-    );
-    await _veloService.ajouterVelo(
-      numeroSerie: 'VL-002',
-      couleur: 'Rouge',
-      type: 'VTT',
-      stationId: 'gare',
-      stationNom: 'Gare',
-      fournisseurId: 'f2',
-      fournisseurNom: 'Fourn. B',
-    );
-    await _veloService.ajouterVelo(
-      numeroSerie: 'VL-003',
-      couleur: 'Vert',
-      type: 'Ville',
-      stationId: 'port',
-      stationNom: 'Port',
-      fournisseurId: 'f1',
-      fournisseurNom: 'Fourn. A',
-    );
-
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Données d\'exemple Figure 3.3 générées !'),
-          backgroundColor: Colors.blue,
-        ),
-      );
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
+    context.watch<VeloSfDataService>();
     final isMobile = MediaQuery.of(context).size.width < 600;
     return AppShell(
       activeRoute: '/velos',
@@ -627,11 +572,6 @@ class _GestionVelosScreenState extends State<GestionVelosScreen> {
                       color: Color(0xFF0F2A5C),
                     ),
                   ),
-                  TextButton.icon(
-                    onPressed: _injecterDonneesExemple,
-                    icon: const Icon(Icons.dataset, size: 16),
-                    label: const Text('Remplir données Figure 3.3'),
-                  ),
                 ],
               ),
               const SizedBox(height: 20),
@@ -656,17 +596,8 @@ class _GestionVelosScreenState extends State<GestionVelosScreen> {
                       width: double.infinity,
                       padding: const EdgeInsets.all(32),
                       color: const Color(0xFFF8FAFC),
-                      child: Center(
-                        child: Column(
-                          children: [
-                            const Text('Aucun vélo dans le parc.'),
-                            const SizedBox(height: 12),
-                            ElevatedButton(
-                              onPressed: _injecterDonneesExemple,
-                              child: const Text('Générer les vélos de test'),
-                            ),
-                          ],
-                        ),
+                      child: const Center(
+                        child: Text('Aucun vélo dans le parc (Firestore).'),
                       ),
                     );
                   }

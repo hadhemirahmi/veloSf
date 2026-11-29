@@ -8,6 +8,7 @@ import 'screens/auth/login_screen.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/admin/admin_dashboard_screen.dart';
 import 'screens/admin/users_management_screen.dart';
+import 'screens/technician/technician_dashboard_screen.dart';
 import 'screens/client/client_home_screen.dart';
 import 'screens/velos/gestion_velos_screen.dart';
 
@@ -38,6 +39,7 @@ void main() async {
   // 3. Initialisation de Firebase et chargement des données Firestore
   await FirebaseService.instance.initialize();
   await VeloSfDataService.instance.loadFromFirestore();
+  VeloSfDataService.instance.startFirestoreSync();
 
   // 4. Restauration de la session JWT si valide
   final authService = AuthService();
@@ -86,6 +88,7 @@ class VeloSfApp extends StatelessWidget {
             '/home': (context) => const HomeScreen(),
             '/login': (context) => const LoginScreen(),
             '/admin': (context) => const AdminDashboardScreen(),
+            '/technician': (context) => const TechnicianDashboardScreen(),
             '/users': (context) => const UsersManagementScreen(),
             '/client': (context) => const ClientHomeScreen(),
             '/velos': (context) => const GestionVelosScreen(),

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import '../models/app_models.dart';
 import 'firebase_service.dart';
@@ -64,17 +65,128 @@ class VeloSfDataService extends ChangeNotifier {
   List<AppNotificationModel> get notifications => List.unmodifiable(_notifications);
   int get unreadNotificationsCount => _notifications.where((n) => !n.isRead).length;
 
+  StreamSubscription? _stationsSub;
+  StreamSubscription? _bikesSub;
+  StreamSubscription? _subsSub;
+  StreamSubscription? _movementsSub;
+  bool _isLoadingStations = false;
+  String? _lastFirestoreError;
+
+  bool get isLoadingStations => _isLoadingStations;
+  String? get lastFirestoreError => _lastFirestoreError;
+
+  /// Démarre l'écoute en temps réel des collections Stations et DemandesAbonnement
+  void startFirestoreSync() {
+    if (!_firebase.isInitialized) return;
+
+    final stationsRef = _firebase.stationsRef;
+    if (stationsRef != null) {
+      _stationsSub?.cancel();
+      _stationsSub = stationsRef.snapshots().listen(
+        (snap) {
+          _stations
+            ..clear()
+            ..addAll(snap.docs.map((doc) => StationModel.fromMap(doc.data(), doc.id)));
+          _lastFirestoreError = null;
+          _isLoadingStations = false;
+          notifyListeners();
+        },
+        onError: (e) {
+          _lastFirestoreError = e.toString();
+          _isLoadingStations = false;
+          debugPrint('Erreur flux Firestore Stations: $e');
+          notifyListeners();
+        },
+      );
+    }
+
+    final bikesRef = _firebase.bikesRef;
+    if (bikesRef != null) {
+      _bikesSub?.cancel();
+      _bikesSub = bikesRef.snapshots().listen(
+        (snap) {
+          _bikes
+            ..clear()
+            ..addAll(snap.docs.map((doc) => BikeModel.fromMap(doc.data(), doc.id)));
+          notifyListeners();
+        },
+        onError: (e) {
+          debugPrint('Erreur flux Firestore velos: $e');
+        },
+      );
+    }
+
+    final subsRef = _firebase.subscriptionsRef;
+    if (subsRef != null) {
+      _subsSub?.cancel();
+      _subsSub = subsRef.snapshots().listen(
+        (snap) {
+          _subscriptions
+            ..clear()
+            ..addAll(snap.docs.map((doc) => SubscriptionApplicationModel.fromMap(doc.data(), doc.id)));
+          notifyListeners();
+        },
+        onError: (e) {
+          debugPrint('Erreur flux Firestore DemandesAbonnement: $e');
+        },
+      );
+    }
+
+    final movementsRef = _firebase.movementsRef;
+    if (movementsRef != null) {
+      _movementsSub?.cancel();
+      _movementsSub = movementsRef.snapshots().listen(
+        (snap) {
+          final loaded = snap.docs
+              .map((doc) => RentalMovementModel.fromMap(doc.data(), doc.id))
+              .toList()
+            ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+          if (loaded.isNotEmpty) {
+            _movements
+              ..clear()
+              ..addAll(loaded);
+            notifyListeners();
+          }
+        },
+        onError: (e) {
+          debugPrint('Erreur flux Firestore Mouvements: $e');
+        },
+      );
+    }
+  }
+
   /// Charge les stations et les demandes d'abonnement depuis Cloud Firestore.
   /// Si Firestore est indisponible ou vide, les listes restent vides (pas de fausses données).
   Future<void> loadFromFirestore() async {
-    if (!_firebase.isInitialized) return;
+    if (!_firebase.isInitialized) {
+      _lastFirestoreError = 'Firebase non initialisé.';
+      notifyListeners();
+      return;
+    }
+    _isLoadingStations = true;
+    notifyListeners();
     try {
       final stationsRef = _firebase.stationsRef;
       if (stationsRef != null) {
-        final stationsSnap = await stationsRef.get();
+        var stationsSnap = await stationsRef.get();
+        if (stationsSnap.docs.isEmpty && _firebase.legacyStationsRef != null) {
+          stationsSnap = await _firebase.legacyStationsRef!.get();
+        }
         _stations.clear();
         for (final doc in stationsSnap.docs) {
           _stations.add(StationModel.fromMap(doc.data(), doc.id));
+        }
+      }
+
+      final bikesRef = _firebase.bikesRef;
+      if (bikesRef != null) {
+        var bikesSnap = await bikesRef.get();
+        if (bikesSnap.docs.isEmpty && _firebase.legacyBikesRef != null) {
+          bikesSnap = await _firebase.legacyBikesRef!.get();
+        }
+        _bikes.clear();
+        for (final doc in bikesSnap.docs) {
+          _bikes.add(BikeModel.fromMap(doc.data(), doc.id));
         }
       }
 
@@ -87,73 +199,19 @@ class VeloSfDataService extends ChangeNotifier {
         }
       }
 
-      notifyListeners();
+      _lastFirestoreError = null;
     } catch (e) {
+      _lastFirestoreError = e.toString();
       debugPrint('Erreur lors du chargement depuis Firestore: $e');
+    } finally {
+      _isLoadingStations = false;
+      notifyListeners();
     }
   }
 
   void _initSampleData() {
-    // Les stations et demandes d'abonnement sont chargées depuis Firestore via loadFromFirestore().
+    // Les stations, vélos et demandes d'abonnement sont chargés depuis Firestore via loadFromFirestore().
     // Aucune donnée de démonstration n'est initialisée ici.
-
-    // Initial Bikes
-    _bikes.addAll([
-      BikeModel(
-        id: 'B-01',
-        serialNumber: 'SF-1042',
-        color: 'Bleu',
-        type: 'Électrique VAE',
-        supplier: 'VéloTech Tunisie S.A.',
-        stationId: 'ST-01',
-        status: BikeStatus.disponible,
-      ),
-      BikeModel(
-        id: 'B-02',
-        serialNumber: 'SF-1041',
-        color: 'Orange',
-        type: 'Électrique VAE',
-        supplier: 'VéloTech Tunisie S.A.',
-        stationId: 'ST-03',
-        status: BikeStatus.disponible,
-      ),
-      BikeModel(
-        id: 'B-03',
-        serialNumber: 'SF-1038',
-        color: 'Rouge',
-        type: 'Ville Classique',
-        supplier: 'Sahel Caoutchouc & Cycles',
-        stationId: 'ST-01',
-        status: BikeStatus.enPanne,
-      ),
-      BikeModel(
-        id: 'B-04',
-        serialNumber: 'SF-1029',
-        color: 'Vert',
-        type: 'Cargo Logistique',
-        supplier: 'VéloTech Tunisie S.A.',
-        stationId: 'ST-04',
-        status: BikeStatus.disponible,
-      ),
-      BikeModel(
-        id: 'B-05',
-        serialNumber: 'SF-1015',
-        color: 'Noir',
-        type: 'VTT',
-        supplier: 'Sfax Quincaillerie & Usinage',
-        stationId: 'ST-01',
-        status: BikeStatus.disponible,
-      ),
-      BikeModel(
-        id: 'B-06',
-        serialNumber: 'SF-0819',
-        color: 'Gris',
-        type: 'Ville Classique',
-        supplier: 'Sahel Caoutchouc & Cycles',
-        stationId: 'ST-03',
-        status: BikeStatus.enReparation,
-      ),
-    ]);
 
     // Initial Trucks
     _trucks.addAll([
@@ -531,19 +589,21 @@ class VeloSfDataService extends ChangeNotifier {
     _locations.insert(0, location);
 
     // Mouvement de location
-    _movements.insert(
-      0,
-      RentalMovementModel(
-        id: 'MOV-${DateTime.now().millisecondsSinceEpoch}',
-        bikeSerialNumber: veloSerialNumber,
-        userIdentifier: userIdentifier,
-        userType: 'Abonné',
-        stationId: stationDepartId,
-        type: 'Départ',
-        timestamp: DateTime.now(),
-        durationMinutes: 0,
-      ),
+    final mov = RentalMovementModel(
+      id: 'MOV-${DateTime.now().millisecondsSinceEpoch}',
+      bikeSerialNumber: veloSerialNumber,
+      userIdentifier: userIdentifier,
+      userType: 'Abonné',
+      stationId: stationDepartId,
+      type: 'Départ',
+      timestamp: DateTime.now(),
+      durationMinutes: 0,
     );
+    _movements.insert(0, mov);
+    if (stIndex != -1) {
+      _firebase.saveStation(_stations[stIndex]);
+    }
+    _firebase.saveMovement(mov);
 
     addNotification(
       title: 'Nouvelle location Abonné ($veloSerialNumber)',
@@ -646,19 +706,21 @@ class VeloSfDataService extends ChangeNotifier {
     _paiements.insert(0, paiement);
 
     // Mouvement
-    _movements.insert(
-      0,
-      RentalMovementModel(
-        id: 'MOV-${DateTime.now().millisecondsSinceEpoch}',
-        bikeSerialNumber: veloSerialNumber,
-        userIdentifier: '$prenom $nom ($carteNum)',
-        userType: 'Occasionnel',
-        stationId: stationDepartId,
-        type: 'Départ',
-        timestamp: DateTime.now(),
-        durationMinutes: 0,
-      ),
+    final mov = RentalMovementModel(
+      id: 'MOV-${DateTime.now().millisecondsSinceEpoch}',
+      bikeSerialNumber: veloSerialNumber,
+      userIdentifier: '$prenom $nom ($carteNum)',
+      userType: 'Occasionnel',
+      stationId: stationDepartId,
+      type: 'Départ',
+      timestamp: DateTime.now(),
+      durationMinutes: 0,
     );
+    _movements.insert(0, mov);
+    if (stIndex != -1) {
+      _firebase.saveStation(_stations[stIndex]);
+    }
+    _firebase.saveMovement(mov);
 
     addNotification(
       title: 'Pass Occasionnel activé ($veloSerialNumber)',
@@ -729,19 +791,19 @@ class VeloSfDataService extends ChangeNotifier {
 
     final durationMinutes = now.difference(location.dateHeureDebut).inMinutes;
 
-    _movements.insert(
-      0,
-      RentalMovementModel(
-        id: 'MOV-${DateTime.now().millisecondsSinceEpoch}',
-        bikeSerialNumber: location.veloSerialNumber,
-        userIdentifier: location.userIdentifier,
-        userType: location.userType,
-        stationId: stationArriveeId,
-        type: 'Arrivée',
-        timestamp: now,
-        durationMinutes: durationMinutes > 0 ? durationMinutes : 1,
-      ),
+    final mov = RentalMovementModel(
+      id: 'MOV-${DateTime.now().millisecondsSinceEpoch}',
+      bikeSerialNumber: location.veloSerialNumber,
+      userIdentifier: location.userIdentifier,
+      userType: location.userType,
+      stationId: stationArriveeId,
+      type: 'Arrivée',
+      timestamp: now,
+      durationMinutes: durationMinutes > 0 ? durationMinutes : 1,
     );
+    _movements.insert(0, mov);
+    _firebase.saveStation(station);
+    _firebase.saveMovement(mov);
 
     notifyListeners();
     return true;
@@ -775,6 +837,7 @@ class VeloSfDataService extends ChangeNotifier {
     final stationIndex = _stations.indexWhere((s) => s.id == targetStationId);
     if (stationIndex != -1) {
       _stations[stationIndex].currentBikes++;
+      _firebase.saveStation(_stations[stationIndex]);
     }
 
     final mov = RentalMovementModel(
@@ -806,18 +869,17 @@ class VeloSfDataService extends ChangeNotifier {
       _bikes[defectiveIndex].stationId = stationId;
 
       // Automatically create a complaint
-      _complaints.insert(
-        0,
-        ComplaintModel(
-          id: 'REC-${DateTime.now().millisecondsSinceEpoch.toString().substring(8)}',
-          bikeId: _bikes[defectiveIndex].id,
-          technicianName: 'Signalement Client',
-          diagnostic: diagnostic,
-          severity: 'Avertissement',
-          date: DateTime.now(),
-          status: ComplaintStatus.ouverte,
-        ),
+      final complaint = ComplaintModel(
+        id: 'REC-${DateTime.now().millisecondsSinceEpoch.toString().substring(8)}',
+        bikeId: _bikes[defectiveIndex].id,
+        technicianName: 'Signalement Client',
+        diagnostic: diagnostic,
+        severity: 'Avertissement',
+        date: DateTime.now(),
+        status: ComplaintStatus.ouverte,
       );
+      _complaints.insert(0, complaint);
+      _firebase.saveComplaint(complaint);
     }
 
     // 2. Mark replacement bike as loue
