@@ -1,0 +1,372 @@
+// Models representing all domain concepts in VéloSf
+import 'dart:math' as math;
+
+enum UserRole {
+  admin,
+  technician,
+  subscriber,
+  occasional,
+}
+
+enum BikeStatus {
+  disponible,
+  loue,
+  enPanne,
+  enReparation,
+  horsService,
+}
+
+enum ComplaintStatus {
+  ouverte,
+  planifiee,
+  traitee,
+}
+
+enum RepairStatus {
+  planifiee,
+  enCours,
+  terminee,
+}
+
+enum MissionStatus {
+  affectee,
+  enCours,
+  terminee,
+}
+
+enum SubscriptionStatus {
+  enAttente,
+  acceptee,
+  refusee,
+}
+
+class StationModel {
+  final String id;
+  final String name;
+  final String address;
+  final int capacity;
+  final double latitude;
+  final double longitude;
+  int currentBikes;
+
+  StationModel({
+    required this.id,
+    required this.name,
+    required this.address,
+    required this.capacity,
+    required this.latitude,
+    required this.longitude,
+    required this.currentBikes,
+  });
+
+  double get fillRate => capacity > 0 ? (currentBikes / capacity) * 100 : 0;
+  bool get isFull => currentBikes >= capacity;
+  bool get isEmpty => currentBikes == 0;
+  bool get isCriticalEmpty => fillRate < 15;
+  bool get isCriticalFull => fillRate > 85;
+  int get availableSlots => (capacity - currentBikes) > 0 ? (capacity - currentBikes) : 0;
+  bool get hasAvailableSlot => currentBikes < capacity;
+  bool get hasAvailableBike => currentBikes > 0;
+
+  /// Calcule la distance en kilomètres par rapport à un point (lat, lng) avec la formule Haversine
+  double distanceTo(double targetLat, double targetLng) {
+    const double earthRadiusKm = 6371.0;
+    final dLat = _toRadians(targetLat - latitude);
+    final dLon = _toRadians(targetLng - longitude);
+
+    final a = math.sin(dLat / 2) * math.sin(dLat / 2) +
+        math.cos(_toRadians(latitude)) *
+            math.cos(_toRadians(targetLat)) *
+            math.sin(dLon / 2) *
+            math.sin(dLon / 2);
+    final c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a));
+    return earthRadiusKm * c;
+  }
+
+  static double _toRadians(double degree) => degree * math.pi / 180.0;
+}
+
+class BikeModel {
+  final String id;
+  final String serialNumber;
+  final String color;
+  final String type; // Ville, VTT, Électrique, Cargo
+  final String supplier;
+  String stationId;
+  BikeStatus status;
+  String? decommissionReason; // Amorti, Accidenté
+
+  BikeModel({
+    required this.id,
+    required this.serialNumber,
+    required this.color,
+    required this.type,
+    required this.supplier,
+    required this.stationId,
+    this.status = BikeStatus.disponible,
+    this.decommissionReason,
+  });
+}
+
+class ComplaintModel {
+  final String id;
+  final String bikeId;
+  final String technicianName;
+  final String diagnostic;
+  final String severity; // Critique, Avertissement, Mineur
+  final DateTime date;
+  ComplaintStatus status;
+
+  ComplaintModel({
+    required this.id,
+    required this.bikeId,
+    required this.technicianName,
+    required this.diagnostic,
+    required this.severity,
+    required this.date,
+    this.status = ComplaintStatus.ouverte,
+  });
+}
+
+class RepairModel {
+  final String id;
+  final String complaintId;
+  final String bikeId;
+  final String technicianName;
+  final DateTime scheduledDate;
+  final String workshop;
+  RepairStatus status;
+  DateTime? closedDate;
+  String? notes;
+
+  RepairModel({
+    required this.id,
+    required this.complaintId,
+    required this.bikeId,
+    required this.technicianName,
+    required this.scheduledDate,
+    required this.workshop,
+    this.status = RepairStatus.planifiee,
+    this.closedDate,
+    this.notes,
+  });
+}
+
+class TruckModel {
+  final String id;
+  final String plateNumber;
+  final String modelName;
+  final int capacity;
+  int currentLoad;
+
+  TruckModel({
+    required this.id,
+    required this.plateNumber,
+    required this.modelName,
+    required this.capacity,
+    this.currentLoad = 0,
+  });
+}
+
+class RouteModel {
+  final String id;
+  final String name;
+  final String sourceStationId;
+  final String destStationId;
+  final String truckId;
+  final double distanceKm;
+  final int estimatedMinutes;
+
+  RouteModel({
+    required this.id,
+    required this.name,
+    required this.sourceStationId,
+    required this.destStationId,
+    required this.truckId,
+    required this.distanceKm,
+    required this.estimatedMinutes,
+  });
+}
+
+class MissionModel {
+  final String id;
+  final String routeId;
+  final String truckId;
+  final String technicianName;
+  final String type; // Rééquilibrage, Rapatriement
+  final DateTime date;
+  MissionStatus status;
+  int bikesMoved;
+
+  MissionModel({
+    required this.id,
+    required this.routeId,
+    required this.truckId,
+    required this.technicianName,
+    required this.type,
+    required this.date,
+    this.status = MissionStatus.affectee,
+    this.bikesMoved = 0,
+  });
+}
+
+class SubscriptionApplicationModel {
+  final String id;
+  final String fullName;
+  final String cin;
+  final String email;
+  final String phone;
+  final String formula;
+  final String desiredPin;
+  final DateTime applicationDate;
+  SubscriptionStatus status;
+  String? generatedCardNumber;
+
+  SubscriptionApplicationModel({
+    required this.id,
+    required this.fullName,
+    required this.cin,
+    required this.email,
+    required this.phone,
+    required this.formula,
+    required this.desiredPin,
+    required this.applicationDate,
+    this.status = SubscriptionStatus.enAttente,
+    this.generatedCardNumber,
+  });
+}
+
+class RentalMovementModel {
+  final String id;
+  final String bikeSerialNumber;
+  final String userIdentifier;
+  final String userType; // Abonné, Occasionnel
+  final String stationId;
+  final String type; // Début (Départ), Fin (Arrivée)
+  final DateTime timestamp;
+  final int durationMinutes;
+
+  RentalMovementModel({
+    required this.id,
+    required this.bikeSerialNumber,
+    required this.userIdentifier,
+    required this.userType,
+    required this.stationId,
+    required this.type,
+    required this.timestamp,
+    required this.durationMinutes,
+  });
+}
+
+// ==========================================
+// SPRINT 2 DOMAIN MODELS (Table 4.5 & Fig 4.8)
+// ==========================================
+
+enum LocationStatus {
+  enCours,
+  terminee,
+  annulee,
+}
+
+class LocationModel {
+  final String id;
+  final DateTime dateHeureDebut;
+  DateTime? dateHeureFin;
+  final int dureePrevueHeures;
+  LocationStatus statut;
+  final String veloSerialNumber;
+  final String stationDepartId;
+  String? stationArriveeId;
+  final String userIdentifier; // Numéro carte ou CIN
+  final String userType; // 'Abonné' ou 'Occasionnel'
+  final double fraisExploitation;
+  final double garantie; // 50 DT pour occasionnel, 0 pour abonné
+  final String? carteCourteDuree; // Attribuée aux usagers occasionnels
+
+  LocationModel({
+    required this.id,
+    required this.dateHeureDebut,
+    this.dateHeureFin,
+    required this.dureePrevueHeures,
+    this.statut = LocationStatus.enCours,
+    required this.veloSerialNumber,
+    required this.stationDepartId,
+    this.stationArriveeId,
+    required this.userIdentifier,
+    required this.userType,
+    required this.fraisExploitation,
+    this.garantie = 0.0,
+    this.carteCourteDuree,
+  });
+
+  double get montantTotal => fraisExploitation + garantie;
+  bool get isEnCours => statut == LocationStatus.enCours;
+}
+
+class UsagerOccasionnelModel {
+  final String id;
+  final String nom;
+  final String prenom;
+  final String pieceIdentite; // CIN (8 chiffres)
+  final String telephone; // 8 chiffres
+  final String stationDestinationId;
+  final int dureeHeures;
+  final String numeroCarte; // CDD-XXXX
+  final DateTime dateEnregistrement;
+
+  UsagerOccasionnelModel({
+    required this.id,
+    required this.nom,
+    required this.prenom,
+    required this.pieceIdentite,
+    required this.telephone,
+    required this.stationDestinationId,
+    required this.dureeHeures,
+    required this.numeroCarte,
+    required this.dateEnregistrement,
+  });
+
+  String get fullName => '$prenom $nom';
+}
+
+class PaiementModel {
+  final String id;
+  final String locationId;
+  final double fraisExploitation;
+  final double garantie; // 50.0 DT
+  final double montantTotal;
+  final String modePaiement; // Carte bancaire, Virement, Borne
+  final DateTime datePaiement;
+  String statutGarantie; // 'Retenue', 'Remboursée'
+
+  PaiementModel({
+    required this.id,
+    required this.locationId,
+    required this.fraisExploitation,
+    required this.garantie,
+    required this.montantTotal,
+    required this.modePaiement,
+    required this.datePaiement,
+    this.statutGarantie = 'Retenue',
+  });
+}
+
+class CarteModel {
+  final String numero;
+  final String type; // 'Adhésion' ou 'Courte durée'
+  final DateTime dateEmission;
+  final DateTime dateExpiration;
+  String etat; // 'Active', 'Expirée', 'Restituée'
+  final String titulaireIdentifiant;
+
+  CarteModel({
+    required this.numero,
+    required this.type,
+    required this.dateEmission,
+    required this.dateExpiration,
+    this.etat = 'Active',
+    required this.titulaireIdentifiant,
+  });
+
+  bool get isActive => etat == 'Active' && DateTime.now().isBefore(dateExpiration);
+}

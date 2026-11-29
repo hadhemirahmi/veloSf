@@ -1,0 +1,401 @@
+import 'package:flutter/material.dart';
+import '../l10n/app_translations.dart';
+import '../models/app_models.dart';
+import '../services/data_service.dart';
+import '../theme/app_theme.dart';
+import '../utils/validators.dart';
+
+class MaintenanceScreen extends StatefulWidget {
+  const MaintenanceScreen({super.key});
+
+  @override
+  State<MaintenanceScreen> createState() => _MaintenanceScreenState();
+}
+
+class _MaintenanceScreenState extends State<MaintenanceScreen>
+    with SingleTickerProviderStateMixin {
+  late TabController _tabController;
+
+  String _selectedInspectionBike = 'B-01';
+  final _technicianController = TextEditingController(text: 'Ahmed Karray');
+  final _diagnosticController = TextEditingController(text: 'Plaquettes de frein usées, tension câble faible');
+  String _severity = 'Critique';
+
+  final _scheduledTechController = TextEditingController(text: 'Karim Trabelsi');
+  final _workshopController = TextEditingController(text: 'Atelier Central Médina (Beb Diwan)');
+
+  @override
+  void initState() {
+    super.initState();
+    _tabController = TabController(length: 3, vsync: this);
+  }
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    _technicianController.dispose();
+    _diagnosticController.dispose();
+    _scheduledTechController.dispose();
+    _workshopController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tr = LocalizationService.instance.tr;
+    final isRtl = LocalizationService.instance.isRTL;
+    final data = VeloSfDataService.instance;
+
+    return Directionality(
+      textDirection: isRtl ? TextDirection.rtl : TextDirection.ltr,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(tr('complaintsList')),
+          bottom: TabBar(
+            controller: _tabController,
+            indicatorColor: AppTheme.accentOrange,
+            indicatorWeight: 3,
+            labelColor: Colors.white,
+            unselectedLabelColor: Colors.white70,
+            tabs: [
+              Tab(icon: const Icon(Icons.checklist), text: tr('dailyInspection')),
+              Tab(icon: const Icon(Icons.warning_amber), text: tr('navComplaints')),
+              Tab(icon: const Icon(Icons.build), text: tr('navRepairs')),
+            ],
+          ),
+        ),
+        body: ListenableBuilder(
+          listenable: data,
+          builder: (context, _) {
+            return TabBarView(
+              controller: _tabController,
+              children: [
+                _buildDailyInspectionTab(context, tr, data),
+                _buildComplaintsTab(context, tr, data),
+                _buildRepairsTab(context, tr, data),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDailyInspectionTab(BuildContext context, String Function(String) tr, VeloSfDataService data) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Card(
+            color: AppTheme.primaryBlue,
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(color: AppTheme.accentOrange, borderRadius: BorderRadius.circular(12)),
+                    child: const Icon(Icons.verified_outlined, color: Colors.white, size: 28),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(tr('dailyInspection'), style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+                        const SizedBox(height: 4),
+                        Text(tr('dailyInspectionSubtitle'), style: const TextStyle(color: Colors.white70, fontSize: 13)),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 20),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Sélectionner le vélo à contrôler', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                  const SizedBox(height: 8),
+                  DropdownButtonFormField<String>(
+                    value: _selectedInspectionBike,
+                    items: data.bikes.map((b) => DropdownMenuItem(value: b.id, child: Text('${b.serialNumber} - ${b.type} (${b.color}) [${b.status.name}]'))).toList(),
+                    onChanged: (val) { if (val != null) setState(() => _selectedInspectionBike = val); },
+                    decoration: const InputDecoration(prefixIcon: Icon(Icons.pedal_bike)),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(tr('assignedTechnician'), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                  const SizedBox(height: 8),
+                  TextField(controller: _technicianController, decoration: const InputDecoration(prefixIcon: Icon(Icons.person))),
+                  const SizedBox(height: 16),
+                  Text(tr('severity'), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                  const SizedBox(height: 8),
+                  DropdownButtonFormField<String>(
+                    value: _severity,
+                    items: ['Critique', 'Avertissement', 'Mineur'].map((s) => DropdownMenuItem(value: s, child: Text(s))).toList(),
+                    onChanged: (val) { if (val != null) setState(() => _severity = val); },
+                    decoration: const InputDecoration(prefixIcon: Icon(Icons.priority_high)),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(tr('diagnostic'), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                  const SizedBox(height: 8),
+                  TextField(controller: _diagnosticController, maxLines: 3, decoration: const InputDecoration(prefixIcon: Icon(Icons.medical_services_outlined))),
+                  const SizedBox(height: 24),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(backgroundColor: AppTheme.accentOrange, padding: const EdgeInsets.symmetric(vertical: 16)),
+                      onPressed: () {
+                        final techErr = Validators.validateRequired(_technicianController.text, "Le nom du technicien");
+                        if (techErr != null) {
+                          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(techErr)));
+                          return;
+                        }
+                        final diagErr = Validators.validateRequired(_diagnosticController.text, "Le diagnostic");
+                        if (diagErr != null) {
+                          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(diagErr)));
+                          return;
+                        }
+
+                        data.createDailyInspectionComplaint(
+                          bikeId: _selectedInspectionBike,
+                          technicianName: _technicianController.text.trim(),
+                          diagnostic: _diagnosticController.text.trim(),
+                          severity: _severity,
+                        );
+                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(backgroundColor: AppTheme.successGreen, content: Text('Réclamation créée et vélo marqué "en panne" !')));
+                      },
+                      icon: const Icon(Icons.add_alert),
+                      label: Text(tr('createComplaint'), style: const TextStyle(fontSize: 16)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildComplaintsTab(BuildContext context, String Function(String) tr, VeloSfDataService data) {
+    return ListView.builder(
+      padding: const EdgeInsets.all(16),
+      itemCount: data.complaints.length,
+      itemBuilder: (context, index) {
+        final comp = data.complaints[index];
+        final bike = data.bikes.firstWhere((b) => b.id == comp.bikeId, orElse: () => data.bikes.first);
+
+        Color badgeColor;
+        if (comp.severity == 'Critique') {
+          badgeColor = AppTheme.errorRed;
+        } else if (comp.severity == 'Avertissement') {
+          badgeColor = AppTheme.warningAmber;
+        } else {
+          badgeColor = AppTheme.primaryBlue;
+        }
+
+        return Card(
+          margin: const EdgeInsets.only(bottom: 12),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Row(children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(color: AppTheme.primaryBlue.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(8)),
+                        child: Text(comp.id, style: const TextStyle(fontWeight: FontWeight.bold, color: AppTheme.primaryBlue)),
+                      ),
+                      const SizedBox(width: 8),
+                      Text('Vélo #${bike.serialNumber}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                    ]),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(color: badgeColor.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(6)),
+                      child: Text(comp.severity, style: TextStyle(color: badgeColor, fontWeight: FontWeight.bold, fontSize: 12)),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Text(comp.diagnostic, style: const TextStyle(fontSize: 14, color: AppTheme.textDark)),
+                const SizedBox(height: 8),
+                Row(children: [
+                  const Icon(Icons.person_outline, size: 16, color: AppTheme.textMuted),
+                  const SizedBox(width: 4),
+                  Text('Déclaré par: ${comp.technicianName}', style: const TextStyle(fontSize: 12, color: AppTheme.textMuted)),
+                  const Spacer(),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: comp.status == ComplaintStatus.traitee ? AppTheme.successGreen.withValues(alpha: 0.15) : AppTheme.secondaryOrange.withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(comp.status.name.toUpperCase(), style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: comp.status == ComplaintStatus.traitee ? AppTheme.successGreen : AppTheme.secondaryOrange)),
+                  ),
+                ]),
+                if (comp.status == ComplaintStatus.ouverte) ...[
+                  const Divider(height: 24),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(backgroundColor: AppTheme.accentOrange, padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10)),
+                      onPressed: () => _showPlanRepairDialog(context, comp, data),
+                      icon: const Icon(Icons.calendar_month, size: 18),
+                      label: Text(tr('scheduleRepair')),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  void _showPlanRepairDialog(BuildContext context, ComplaintModel comp, VeloSfDataService data) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(LocalizationService.instance.tr('scheduleRepair')),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Réclamation: ${comp.id}'),
+            const SizedBox(height: 12),
+            const Text('Technicien assigné'),
+            TextField(controller: _scheduledTechController),
+            const SizedBox(height: 12),
+            const Text('Atelier de destination'),
+            TextField(controller: _workshopController),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(LocalizationService.instance.tr('cancel'))),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: AppTheme.accentOrange),
+            onPressed: () {
+              final techErr = Validators.validateRequired(_scheduledTechController.text, "Le technicien assigné");
+              if (techErr != null) {
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(techErr)));
+                return;
+              }
+              final shopErr = Validators.validateRequired(_workshopController.text, "L'atelier");
+              if (shopErr != null) {
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(shopErr)));
+                return;
+              }
+
+              data.scheduleRepair(
+                complaintId: comp.id,
+                technicianName: _scheduledTechController.text.trim(),
+                scheduledDate: DateTime.now().add(const Duration(days: 1)),
+                workshop: _workshopController.text.trim(),
+              );
+              Navigator.pop(ctx);
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(backgroundColor: AppTheme.successGreen, content: Text('Intervention de réparation planifiée avec succès !')));
+            },
+            child: Text(LocalizationService.instance.tr('confirm')),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRepairsTab(BuildContext context, String Function(String) tr, VeloSfDataService data) {
+    return ListView.builder(
+      padding: const EdgeInsets.all(16),
+      itemCount: data.repairs.length,
+      itemBuilder: (context, index) {
+        final rep = data.repairs[index];
+        final bike = data.bikes.firstWhere((b) => b.id == rep.bikeId, orElse: () => data.bikes.first);
+
+        return Card(
+          margin: const EdgeInsets.only(bottom: 14),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                  Text('${rep.id} - Vélo #${bike.serialNumber}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: rep.status == RepairStatus.terminee ? AppTheme.successGreen.withValues(alpha: 0.15) : AppTheme.royalBlue.withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(rep.status.name.toUpperCase(), style: TextStyle(color: rep.status == RepairStatus.terminee ? AppTheme.successGreen : AppTheme.royalBlue, fontWeight: FontWeight.bold, fontSize: 12)),
+                  ),
+                ]),
+                const SizedBox(height: 8),
+                Text('Atelier: ${rep.workshop}', style: const TextStyle(color: AppTheme.textMuted)),
+                Text('Mécanicien: ${rep.technicianName}', style: const TextStyle(color: AppTheme.textMuted)),
+                const Divider(height: 20),
+                Wrap(spacing: 8, runSpacing: 8, children: [
+                  if (rep.status == RepairStatus.planifiee)
+                    OutlinedButton.icon(onPressed: () => data.pickupBikeForRepair(rep.id), icon: const Icon(Icons.local_shipping, size: 16), label: Text(tr('pickupBike'))),
+                  if (rep.status == RepairStatus.enCours)
+                    ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(backgroundColor: AppTheme.successGreen),
+                      onPressed: () => data.closeRepair(rep.id, 'ST-01'),
+                      icon: const Icon(Icons.check, size: 16),
+                      label: Text(tr('closeRepair')),
+                    ),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(foregroundColor: AppTheme.errorRed),
+                    onPressed: () => _showDecommissionDialog(context, bike, data),
+                    icon: const Icon(Icons.delete_forever, size: 16),
+                    label: Text(tr('decommissionBike')),
+                  ),
+                ]),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  void _showDecommissionDialog(BuildContext context, BikeModel bike, VeloSfDataService data) {
+    String reason = 'Amorti / Vétuste';
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(LocalizationService.instance.tr('decommissionBike')),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Vélo: #${bike.serialNumber} (${bike.type})'),
+          const SizedBox(height: 12),
+          const Text('Motif de mise hors service:'),
+          const SizedBox(height: 6),
+          DropdownButtonFormField<String>(
+            value: reason,
+            items: ['Amorti / Vétuste', 'Accidenté / Irréparable'].map((r) => DropdownMenuItem(value: r, child: Text(r))).toList(),
+            onChanged: (val) { if (val != null) reason = val; },
+          ),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(LocalizationService.instance.tr('cancel'))),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: AppTheme.errorRed),
+            onPressed: () {
+              data.decommissionBike(bike.id, reason);
+              Navigator.pop(ctx);
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(backgroundColor: AppTheme.errorRed, content: Text('Vélo retiré définitivement du parc.')));
+            },
+            child: Text(LocalizationService.instance.tr('confirm')),
+          ),
+        ],
+      ),
+    );
+  }
+}

@@ -1,0 +1,58 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Fonctions d'aide pour la sécurité basée sur les rôles (RBAC)
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function getUserData() {
+      return get(/databases/$(database)/documents/utilisateurs/$(request.auth.uid)).data;
+    }
+
+    function hasRole(role) {
+      return isAuthenticated() && getUserData().role == role;
+    }
+
+    function isAdmin() {
+      return hasRole('Administrateur');
+    }
+
+    function isTechnicien() {
+      return hasRole('Agent de maintenance');
+    }
+
+    function isClient() {
+      return hasRole('Client');
+    }
+
+    // 1. Collection Utilisateurs
+    match /utilisateurs/{userId} {
+      allow read: if isAuthenticated() && (request.auth.uid == userId || isAdmin());
+      allow write: if isAdmin();
+    }
+
+    // 2. Collection Vélos (Sprint 1)
+    // Tout utilisateur authentifié peut consulter les vélos disponibles
+    // Seul le Responsable (Administrateur) peut ajouter, modifier, supprimer
+    match /velos/{veloId} {
+      allow read: if isAuthenticated();
+      allow write: if isAdmin() || isTechnicien();
+    }
+
+    // 3. Collection Fournisseurs (Sprint 1)
+    // Gestion réservée au Responsable (Administrateur)
+    match /fournisseurs/{fournisseurId} {
+      allow read, write: if isAdmin();
+    }
+
+    // 4. Collection Stations (Sprint 1)
+    // Consultation publique ou par tout utilisateur authentifié
+    // Modification réservée au Responsable (Administrateur)
+    match /stations/{stationId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+  }
+}

@@ -1,0 +1,1025 @@
+import 'package:flutter/foundation.dart';
+import '../models/app_models.dart';
+import 'firebase_service.dart';
+import 'prefs_service.dart';
+
+class VeloSfDataService extends ChangeNotifier {
+  static final VeloSfDataService instance = VeloSfDataService._internal();
+  final FirebaseService _firebase = FirebaseService.instance;
+
+  VeloSfDataService._internal() {
+    _initSampleData();
+  }
+
+  // Active current user role in the session
+  UserRole _currentRole = UserRole.admin;
+  UserRole get currentRole => _currentRole;
+
+  void initFromPrefs() {
+    final savedRole = PrefsService.instance.getUserRole();
+    for (final r in UserRole.values) {
+      if (r.name == savedRole) {
+        _currentRole = r;
+        notifyListeners();
+        break;
+      }
+    }
+  }
+
+  void switchRole(UserRole role) {
+    _currentRole = role;
+    PrefsService.instance.setUserRole(role.name);
+    notifyListeners();
+  }
+
+  // Collections
+  final List<StationModel> _stations = [];
+  final List<BikeModel> _bikes = [];
+  final List<ComplaintModel> _complaints = [];
+  final List<RepairModel> _repairs = [];
+  final List<TruckModel> _trucks = [];
+  final List<RouteModel> _routes = [];
+  final List<MissionModel> _missions = [];
+  final List<SubscriptionApplicationModel> _subscriptions = [];
+  final List<RentalMovementModel> _movements = [];
+  final List<LocationModel> _locations = [];
+  final List<UsagerOccasionnelModel> _usagersOccasionnels = [];
+  final List<PaiementModel> _paiements = [];
+  final List<CarteModel> _cartes = [];
+
+  List<StationModel> get stations => List.unmodifiable(_stations);
+  List<BikeModel> get bikes => List.unmodifiable(_bikes);
+  List<ComplaintModel> get complaints => List.unmodifiable(_complaints);
+  List<RepairModel> get repairs => List.unmodifiable(_repairs);
+  List<TruckModel> get trucks => List.unmodifiable(_trucks);
+  List<RouteModel> get routes => List.unmodifiable(_routes);
+  List<MissionModel> get missions => List.unmodifiable(_missions);
+  List<SubscriptionApplicationModel> get subscriptions => List.unmodifiable(_subscriptions);
+  List<RentalMovementModel> get movements => List.unmodifiable(_movements);
+  List<LocationModel> get locations => List.unmodifiable(_locations);
+  List<UsagerOccasionnelModel> get usagersOccasionnels => List.unmodifiable(_usagersOccasionnels);
+  List<PaiementModel> get paiements => List.unmodifiable(_paiements);
+  List<CarteModel> get cartes => List.unmodifiable(_cartes);
+
+  void _initSampleData() {
+    // Sfax Stations
+    _stations.addAll([
+      StationModel(
+        id: 'ST-01',
+        name: 'Gare Centrale de Sfax',
+        address: 'Boulevard Farhat Hached, Pôle Intermodal',
+        capacity: 25,
+        latitude: 34.7405,
+        longitude: 10.7602,
+        currentBikes: 22,
+      ),
+      StationModel(
+        id: 'ST-02',
+        name: 'Technopôle Sakiet Ezzit',
+        address: 'Route de Tunis km 10, Hub Étudiant',
+        capacity: 20,
+        latitude: 34.8012,
+        longitude: 10.7715,
+        currentBikes: 3,
+      ),
+      StationModel(
+        id: 'ST-03',
+        name: 'Bab Diwan (Médina)',
+        address: 'Entrée Sud - Zone piétonne intra-muros',
+        capacity: 18,
+        latitude: 34.7350,
+        longitude: 10.7618,
+        currentBikes: 14,
+      ),
+      StationModel(
+        id: 'ST-04',
+        name: 'CHU Habib Bourguiba',
+        address: 'Avenue Majida Boulila, Urgences',
+        capacity: 20,
+        latitude: 34.7450,
+        longitude: 10.7480,
+        currentBikes: 19,
+      ),
+      StationModel(
+        id: 'ST-05',
+        name: 'Port de Pêche & Marina',
+        address: 'Boulevard des Martyrs du Port',
+        capacity: 20,
+        latitude: 34.7290,
+        longitude: 10.7670,
+        currentBikes: 9,
+      ),
+      StationModel(
+        id: 'ST-06',
+        name: 'Route de Téniour Km 2',
+        address: 'Croisement Ceinture Bourguiba',
+        capacity: 20,
+        latitude: 34.7560,
+        longitude: 10.7520,
+        currentBikes: 2,
+      ),
+    ]);
+
+    // Initial Bikes
+    _bikes.addAll([
+      BikeModel(
+        id: 'B-01',
+        serialNumber: 'SF-1042',
+        color: 'Bleu',
+        type: 'Électrique VAE',
+        supplier: 'VéloTech Tunisie S.A.',
+        stationId: 'ST-01',
+        status: BikeStatus.disponible,
+      ),
+      BikeModel(
+        id: 'B-02',
+        serialNumber: 'SF-1041',
+        color: 'Orange',
+        type: 'Électrique VAE',
+        supplier: 'VéloTech Tunisie S.A.',
+        stationId: 'ST-03',
+        status: BikeStatus.disponible,
+      ),
+      BikeModel(
+        id: 'B-03',
+        serialNumber: 'SF-1038',
+        color: 'Rouge',
+        type: 'Ville Classique',
+        supplier: 'Sahel Caoutchouc & Cycles',
+        stationId: 'ST-01',
+        status: BikeStatus.enPanne,
+      ),
+      BikeModel(
+        id: 'B-04',
+        serialNumber: 'SF-1029',
+        color: 'Vert',
+        type: 'Cargo Logistique',
+        supplier: 'VéloTech Tunisie S.A.',
+        stationId: 'ST-04',
+        status: BikeStatus.disponible,
+      ),
+      BikeModel(
+        id: 'B-05',
+        serialNumber: 'SF-1015',
+        color: 'Noir',
+        type: 'VTT',
+        supplier: 'Sfax Quincaillerie & Usinage',
+        stationId: 'ST-01',
+        status: BikeStatus.disponible,
+      ),
+      BikeModel(
+        id: 'B-06',
+        serialNumber: 'SF-0819',
+        color: 'Gris',
+        type: 'Ville Classique',
+        supplier: 'Sahel Caoutchouc & Cycles',
+        stationId: 'ST-03',
+        status: BikeStatus.enReparation,
+      ),
+    ]);
+
+    // Initial Trucks
+    _trucks.addAll([
+      TruckModel(
+        id: 'TR-01',
+        plateNumber: '182-TU-5412',
+        modelName: 'Iveco Daily 35S15 (#C-04)',
+        capacity: 18,
+        currentLoad: 6,
+      ),
+      TruckModel(
+        id: 'TR-02',
+        plateNumber: '195-TU-8821',
+        modelName: 'Renault Master L3H2 (#C-02)',
+        capacity: 24,
+        currentLoad: 0,
+      ),
+      TruckModel(
+        id: 'TR-03',
+        plateNumber: '221-TU-4019',
+        modelName: 'Ford E-Transit 350 Élec (#C-07)',
+        capacity: 16,
+        currentLoad: 4,
+      ),
+    ]);
+
+    // Initial Routes
+    _routes.addAll([
+      RouteModel(
+        id: 'RT-101',
+        name: 'Axe Bab Diwan → Technopôle Sakiet Ezzit',
+        sourceStationId: 'ST-03',
+        destStationId: 'ST-02',
+        truckId: 'TR-01',
+        distanceKm: 8.5,
+        estimatedMinutes: 25,
+      ),
+      RouteModel(
+        id: 'RT-102',
+        name: 'Axe Gare Centrale → Route de Téniour',
+        sourceStationId: 'ST-01',
+        destStationId: 'ST-06',
+        truckId: 'TR-02',
+        distanceKm: 4.8,
+        estimatedMinutes: 18,
+      ),
+      RouteModel(
+        id: 'RT-103',
+        name: 'Boucle Port de Pêche → CHU Bourguiba',
+        sourceStationId: 'ST-05',
+        destStationId: 'ST-04',
+        truckId: 'TR-03',
+        distanceKm: 5.2,
+        estimatedMinutes: 20,
+      ),
+    ]);
+
+    // Initial Missions
+    _missions.addAll([
+      MissionModel(
+        id: 'OM-2026-084',
+        routeId: 'RT-101',
+        truckId: 'TR-01',
+        technicianName: 'Ahmed Karray',
+        type: 'Rééquilibrage des stations',
+        date: DateTime.now().subtract(const Duration(hours: 2)),
+        status: MissionStatus.enCours,
+        bikesMoved: 7,
+      ),
+      MissionModel(
+        id: 'OM-2026-085',
+        routeId: 'RT-102',
+        truckId: 'TR-02',
+        technicianName: 'Sami Karray',
+        type: 'Rapatriement pour réparation',
+        date: DateTime.now().subtract(const Duration(days: 1)),
+        status: MissionStatus.terminee,
+        bikesMoved: 4,
+      ),
+    ]);
+
+    // Initial Complaints
+    _complaints.addAll([
+      ComplaintModel(
+        id: 'REC-014',
+        bikeId: 'B-03',
+        technicianName: 'Ahmed Karray',
+        diagnostic: 'Câble et levier de frein avant sectionnés, patte tordue',
+        severity: 'Critique',
+        date: DateTime.now().subtract(const Duration(hours: 5)),
+        status: ComplaintStatus.planifiee,
+      ),
+      ComplaintModel(
+        id: 'REC-015',
+        bikeId: 'B-06',
+        technicianName: 'Karim Trabelsi',
+        diagnostic: 'Batterie 48V défaillante - Erreur code moteur E-24',
+        severity: 'Avertissement',
+        date: DateTime.now().subtract(const Duration(days: 1)),
+        status: ComplaintStatus.ouverte,
+      ),
+    ]);
+
+    // Initial Repairs
+    _repairs.addAll([
+      RepairModel(
+        id: 'REP-502',
+        complaintId: 'REC-014',
+        bikeId: 'B-03',
+        technicianName: 'Ahmed Ben Ali',
+        scheduledDate: DateTime.now().add(const Duration(days: 1)),
+        workshop: 'Atelier Central Médina (Beb Diwan)',
+        status: RepairStatus.planifiee,
+      ),
+    ]);
+
+    // Initial Subscriptions
+    _subscriptions.addAll([
+      SubscriptionApplicationModel(
+        id: 'SUB-0258',
+        fullName: 'Abraira Dabez',
+        cin: '501037650',
+        email: 'abraira@velosf.tn',
+        phone: '+216 98 123 456',
+        formula: 'Mensuel - 35 DT',
+        desiredPin: '1234',
+        applicationDate: DateTime.now().subtract(const Duration(days: 1)),
+        status: SubscriptionStatus.enAttente,
+      ),
+      SubscriptionApplicationModel(
+        id: 'SUB-0259',
+        fullName: 'Mariem Ghribi',
+        cin: '09876543',
+        email: 'mariem.ghribi@email.tn',
+        phone: '+216 20 123 456',
+        formula: 'Mensuel - 35 DT',
+        desiredPin: '4321',
+        applicationDate: DateTime.now().subtract(const Duration(days: 2)),
+        status: SubscriptionStatus.acceptee,
+        generatedCardNumber: 'VS-2026-0481',
+      ),
+      SubscriptionApplicationModel(
+        id: 'SUB-0260',
+        fullName: 'Sami Ben Ali',
+        cin: '07123987',
+        email: 'sami.ba@gmail.com',
+        phone: '+216 25 789 654',
+        formula: 'Annuel - 320 DT',
+        desiredPin: '9988',
+        applicationDate: DateTime.now().subtract(const Duration(days: 3)),
+        status: SubscriptionStatus.enAttente,
+      ),
+    ]);
+
+    // Initial Movements
+    _movements.addAll([
+      RentalMovementModel(
+        id: 'MOV-101',
+        bikeSerialNumber: 'SF-1042',
+        userIdentifier: 'VS-2026-0481 (Mariem G.)',
+        userType: 'Abonné',
+        stationId: 'ST-01',
+        type: 'Départ',
+        timestamp: DateTime.now().subtract(const Duration(minutes: 45)),
+        durationMinutes: 28,
+      ),
+      RentalMovementModel(
+        id: 'MOV-102',
+        bikeSerialNumber: 'SF-1041',
+        userIdentifier: 'Carte Pass #OCC-892',
+        userType: 'Occasionnel',
+        stationId: 'ST-03',
+        type: 'Arrivée',
+        timestamp: DateTime.now().subtract(const Duration(minutes: 15)),
+        durationMinutes: 35,
+      ),
+      RentalMovementModel(
+        id: 'MOV-103',
+        bikeSerialNumber: 'SF-1029',
+        userIdentifier: 'VS-2025-1102 (Hedi B.)',
+        userType: 'Abonné',
+        stationId: 'ST-01',
+        type: 'Arrivée',
+        timestamp: DateTime.now().subtract(const Duration(hours: 3)),
+        durationMinutes: 19,
+      ),
+      RentalMovementModel(
+        id: 'MOV-104',
+        bikeSerialNumber: 'SF-1015',
+        userIdentifier: 'Carte Pass #OCC-901',
+        userType: 'Occasionnel',
+        stationId: 'ST-04',
+        type: 'Départ',
+        timestamp: DateTime.now().subtract(const Duration(hours: 4)),
+        durationMinutes: 52,
+      ),
+    ]);
+
+    // Sprint 2: Cartes initiales
+    _cartes.addAll([
+      CarteModel(
+        numero: 'VS-2026-0481',
+        type: 'Adhésion',
+        dateEmission: DateTime.now().subtract(const Duration(days: 30)),
+        dateExpiration: DateTime.now().add(const Duration(days: 335)),
+        etat: 'Active',
+        titulaireIdentifiant: '08765432',
+      ),
+      CarteModel(
+        numero: 'CDD-2026-0012',
+        type: 'Courte durée',
+        dateEmission: DateTime.now().subtract(const Duration(hours: 1)),
+        dateExpiration: DateTime.now().add(const Duration(hours: 23)),
+        etat: 'Active',
+        titulaireIdentifiant: '11223344',
+      ),
+    ]);
+
+    // Sprint 2: Usagers occasionnels initiaux
+    _usagersOccasionnels.addAll([
+      UsagerOccasionnelModel(
+        id: 'USG-001',
+        nom: 'Trabelsi',
+        prenom: 'Karim',
+        pieceIdentite: '11223344',
+        telephone: '98123456',
+        stationDestinationId: 'ST-03',
+        dureeHeures: 3,
+        numeroCarte: 'CDD-2026-0012',
+        dateEnregistrement: DateTime.now().subtract(const Duration(hours: 1)),
+      ),
+    ]);
+
+    // Sprint 2: Locations initiales
+    _locations.addAll([
+      LocationModel(
+        id: 'LOC-2026-01',
+        dateHeureDebut: DateTime.now().subtract(const Duration(minutes: 50)),
+        dureePrevueHeures: 2,
+        statut: LocationStatus.enCours,
+        veloSerialNumber: 'SF-1042',
+        stationDepartId: 'ST-01',
+        userIdentifier: 'VS-2026-0481',
+        userType: 'Abonné',
+        fraisExploitation: 0.0,
+        garantie: 0.0,
+      ),
+      LocationModel(
+        id: 'LOC-2026-02',
+        dateHeureDebut: DateTime.now().subtract(const Duration(hours: 1)),
+        dureePrevueHeures: 3,
+        statut: LocationStatus.enCours,
+        veloSerialNumber: 'SF-1015',
+        stationDepartId: 'ST-04',
+        userIdentifier: '11223344',
+        userType: 'Occasionnel',
+        fraisExploitation: 12.0,
+        garantie: 50.0,
+        carteCourteDuree: 'CDD-2026-0012',
+      ),
+    ]);
+
+    // Sprint 2: Paiements initiaux
+    _paiements.addAll([
+      PaiementModel(
+        id: 'PAY-2026-01',
+        locationId: 'LOC-2026-02',
+        fraisExploitation: 12.0,
+        garantie: 50.0,
+        montantTotal: 62.0,
+        modePaiement: 'Carte Bancaire',
+        datePaiement: DateTime.now().subtract(const Duration(hours: 1)),
+        statutGarantie: 'Retenue',
+      ),
+    ]);
+  }
+
+  // ==========================================
+  // SPRINT 2: GESTION DES LOCATIONS (US 7 À 11)
+  // ==========================================
+
+  /// US 7: Louer un vélo pour un usager abonné
+  /// Vérifie la disponibilité du vélo et de la borne, verrouille le vélo et initialise la location.
+  Future<LocationModel?> louerVeloAbonne({
+    required String veloSerialNumber,
+    required String stationDepartId,
+    required String userIdentifier,
+    int dureeHeures = 2,
+  }) async {
+    final bikeIndex = _bikes.indexWhere((b) => b.serialNumber == veloSerialNumber);
+    if (bikeIndex == -1) return null;
+    final bike = _bikes[bikeIndex];
+    if (bike.status != BikeStatus.disponible) return null;
+
+    // Décrémenter les vélos de la station de départ
+    final stIndex = _stations.indexWhere((s) => s.id == stationDepartId);
+    if (stIndex != -1 && _stations[stIndex].currentBikes > 0) {
+      _stations[stIndex].currentBikes--;
+    }
+
+    // Mettre à jour l'état du vélo
+    bike.status = BikeStatus.loue;
+
+    final location = LocationModel(
+      id: 'LOC-${DateTime.now().millisecondsSinceEpoch.toString().substring(6)}',
+      dateHeureDebut: DateTime.now(),
+      dureePrevueHeures: dureeHeures,
+      statut: LocationStatus.enCours,
+      veloSerialNumber: veloSerialNumber,
+      stationDepartId: stationDepartId,
+      userIdentifier: userIdentifier,
+      userType: 'Abonné',
+      fraisExploitation: 0.0,
+      garantie: 0.0,
+    );
+
+    _locations.insert(0, location);
+
+    // Mouvement de location
+    _movements.insert(
+      0,
+      RentalMovementModel(
+        id: 'MOV-${DateTime.now().millisecondsSinceEpoch}',
+        bikeSerialNumber: veloSerialNumber,
+        userIdentifier: userIdentifier,
+        userType: 'Abonné',
+        stationId: stationDepartId,
+        type: 'Départ',
+        timestamp: DateTime.now(),
+        durationMinutes: 0,
+      ),
+    );
+
+    notifyListeners();
+    return location;
+  }
+
+  /// US 8, 9, 10: Location usager occasionnel
+  /// Enregistre l'identité, calcule les frais (4 DT/h + 50 DT caution), encaisse le paiement,
+  /// attribue la carte courte durée (CDD) et déverrouille le vélo.
+  Future<LocationModel?> louerVeloOccasionnel({
+    required String nom,
+    required String prenom,
+    required String pieceIdentite,
+    required String telephone,
+    required String stationDepartId,
+    required String stationDestinationId,
+    required int dureeHeures,
+    required String veloSerialNumber,
+    required String modePaiement,
+  }) async {
+    final bikeIndex = _bikes.indexWhere((b) => b.serialNumber == veloSerialNumber);
+    if (bikeIndex == -1) return null;
+    final bike = _bikes[bikeIndex];
+    if (bike.status != BikeStatus.disponible) return null;
+
+    // Calcul des frais selon la durée : 4 DT par heure + 50 DT garantie de sécurité
+    final double frais = dureeHeures * 4.0;
+    const double caution = 50.0;
+    final double total = frais + caution;
+
+    // Attribution d'une carte courte durée (US 10)
+    final carteNum = 'CDD-2026-${(1000 + _cartes.length).toString()}';
+    final carte = CarteModel(
+      numero: carteNum,
+      type: 'Courte durée',
+      dateEmission: DateTime.now(),
+      dateExpiration: DateTime.now().add(Duration(hours: dureeHeures + 24)),
+      etat: 'Active',
+      titulaireIdentifiant: pieceIdentite,
+    );
+    _cartes.insert(0, carte);
+
+    // Enregistrement de l'usager occasionnel (US 8)
+    final usager = UsagerOccasionnelModel(
+      id: 'USG-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}',
+      nom: nom,
+      prenom: prenom,
+      pieceIdentite: pieceIdentite,
+      telephone: telephone,
+      stationDestinationId: stationDestinationId,
+      dureeHeures: dureeHeures,
+      numeroCarte: carteNum,
+      dateEnregistrement: DateTime.now(),
+    );
+    _usagersOccasionnels.insert(0, usager);
+
+    // Décrémenter les vélos de la station de départ
+    final stIndex = _stations.indexWhere((s) => s.id == stationDepartId);
+    if (stIndex != -1 && _stations[stIndex].currentBikes > 0) {
+      _stations[stIndex].currentBikes--;
+    }
+
+    // Déverrouillage vélo
+    bike.status = BikeStatus.loue;
+
+    // Création de la location
+    final locationId = 'LOC-${DateTime.now().millisecondsSinceEpoch.toString().substring(6)}';
+    final location = LocationModel(
+      id: locationId,
+      dateHeureDebut: DateTime.now(),
+      dureePrevueHeures: dureeHeures,
+      statut: LocationStatus.enCours,
+      veloSerialNumber: veloSerialNumber,
+      stationDepartId: stationDepartId,
+      userIdentifier: pieceIdentite,
+      userType: 'Occasionnel',
+      fraisExploitation: frais,
+      garantie: caution,
+      carteCourteDuree: carteNum,
+    );
+    _locations.insert(0, location);
+
+    // Enregistrement du paiement (US 9)
+    final paiement = PaiementModel(
+      id: 'PAY-${DateTime.now().millisecondsSinceEpoch.toString().substring(6)}',
+      locationId: locationId,
+      fraisExploitation: frais,
+      garantie: caution,
+      montantTotal: total,
+      modePaiement: modePaiement,
+      datePaiement: DateTime.now(),
+      statutGarantie: 'Retenue',
+    );
+    _paiements.insert(0, paiement);
+
+    // Mouvement
+    _movements.insert(
+      0,
+      RentalMovementModel(
+        id: 'MOV-${DateTime.now().millisecondsSinceEpoch}',
+        bikeSerialNumber: veloSerialNumber,
+        userIdentifier: '$prenom $nom ($carteNum)',
+        userType: 'Occasionnel',
+        stationId: stationDepartId,
+        type: 'Départ',
+        timestamp: DateTime.now(),
+        durationMinutes: 0,
+      ),
+    );
+
+    notifyListeners();
+    return location;
+  }
+
+  /// US 11: Trouver les stations les plus proches ordonnées par distance (Haversine)
+  /// Permet de recommander automatiquement une station avec borne libre.
+  List<StationModel> stationsLesPlusProches({
+    required double targetLat,
+    required double targetLng,
+    bool onlyWithAvailableSlot = true,
+  }) {
+    final list = _stations.where((s) {
+      if (onlyWithAvailableSlot) {
+        return s.hasAvailableSlot;
+      }
+      return true;
+    }).toList();
+
+    list.sort((a, b) {
+      final distA = a.distanceTo(targetLat, targetLng);
+      final distB = b.distanceTo(targetLat, targetLng);
+      return distA.compareTo(distB);
+    });
+
+    return list;
+  }
+
+  /// US 11: Restitution et dépôt du vélo par un abonné à une borne d'attache
+  /// Clôture la location en cours, incrémente les vélos de la station d'arrivée
+  /// et enregistre le mouvement de retour.
+  Future<bool> deposerVeloAbonne({
+    required String locationId,
+    required String stationArriveeId,
+  }) async {
+    final locIndex = _locations.indexWhere((l) => l.id == locationId);
+    if (locIndex == -1) return false;
+    final location = _locations[locIndex];
+
+    final stIndex = _stations.indexWhere((s) => s.id == stationArriveeId);
+    if (stIndex == -1) return false;
+    final station = _stations[stIndex];
+
+    if (!station.hasAvailableSlot) return false;
+
+    // Clôture de la location
+    final now = DateTime.now();
+    location.statut = LocationStatus.terminee;
+    location.dateHeureFin = now;
+    location.stationArriveeId = stationArriveeId;
+
+    // Remise du vélo en disponible dans la station d'arrivée
+    final bikeIndex = _bikes.indexWhere((b) => b.serialNumber == location.veloSerialNumber);
+    if (bikeIndex != -1) {
+      _bikes[bikeIndex].status = BikeStatus.disponible;
+      _bikes[bikeIndex].stationId = stationArriveeId;
+    }
+
+    // Incrémenter les vélos de la station
+    station.currentBikes++;
+
+    final durationMinutes = now.difference(location.dateHeureDebut).inMinutes;
+
+    _movements.insert(
+      0,
+      RentalMovementModel(
+        id: 'MOV-${DateTime.now().millisecondsSinceEpoch}',
+        bikeSerialNumber: location.veloSerialNumber,
+        userIdentifier: location.userIdentifier,
+        userType: location.userType,
+        stationId: stationArriveeId,
+        type: 'Arrivée',
+        timestamp: now,
+        durationMinutes: durationMinutes > 0 ? durationMinutes : 1,
+      ),
+    );
+
+    notifyListeners();
+    return true;
+  }
+
+  /// Récupérer la location active pour un usager (par numéro de carte ou CIN)
+  LocationModel? getActiveRentalForUser(String userIdentifier) {
+    try {
+      return _locations.firstWhere(
+        (l) => l.isEnCours && (l.userIdentifier == userIdentifier || l.carteCourteDuree == userIdentifier),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // --- SPRINT 3 BLOC A: RESTITUTION & DEFECTIVE BIKE ---
+
+  // US 12: Rendre le vélo et la carte pour récupérer la garantie
+  void returnOccasionalBike({
+    required String bikeSerialNumber,
+    required String targetStationId,
+    required String cardId,
+  }) {
+    final bikeIndex = _bikes.indexWhere((b) => b.serialNumber == bikeSerialNumber);
+    if (bikeIndex != -1) {
+      _bikes[bikeIndex].status = BikeStatus.disponible;
+      _bikes[bikeIndex].stationId = targetStationId;
+    }
+
+    final stationIndex = _stations.indexWhere((s) => s.id == targetStationId);
+    if (stationIndex != -1) {
+      _stations[stationIndex].currentBikes++;
+    }
+
+    final mov = RentalMovementModel(
+      id: 'MOV-${DateTime.now().millisecondsSinceEpoch}',
+      bikeSerialNumber: bikeSerialNumber,
+      userIdentifier: 'Carte Pass #$cardId',
+      userType: 'Occasionnel',
+      stationId: targetStationId,
+      type: 'Arrivée (Restitution garantie)',
+      timestamp: DateTime.now(),
+      durationMinutes: 30,
+    );
+    _movements.insert(0, mov);
+    _firebase.saveMovement(mov);
+    notifyListeners();
+  }
+
+  // US 29: Restituer un vélo en mauvais état et en choisir un autre
+  void returnDefectiveBikeAndExchange({
+    required String defectiveBikeSerial,
+    required String replacementBikeSerial,
+    required String stationId,
+    required String diagnostic,
+  }) {
+    // 1. Mark defective bike as enPanne
+    final defectiveIndex = _bikes.indexWhere((b) => b.serialNumber == defectiveBikeSerial);
+    if (defectiveIndex != -1) {
+      _bikes[defectiveIndex].status = BikeStatus.enPanne;
+      _bikes[defectiveIndex].stationId = stationId;
+
+      // Automatically create a complaint
+      _complaints.insert(
+        0,
+        ComplaintModel(
+          id: 'REC-${DateTime.now().millisecondsSinceEpoch.toString().substring(8)}',
+          bikeId: _bikes[defectiveIndex].id,
+          technicianName: 'Signalement Client',
+          diagnostic: diagnostic,
+          severity: 'Avertissement',
+          date: DateTime.now(),
+          status: ComplaintStatus.ouverte,
+        ),
+      );
+    }
+
+    // 2. Mark replacement bike as loue
+    final replaceIndex = _bikes.indexWhere((b) => b.serialNumber == replacementBikeSerial);
+    if (replaceIndex != -1) {
+      _bikes[replaceIndex].status = BikeStatus.loue;
+    }
+
+    _movements.insert(
+      0,
+      RentalMovementModel(
+        id: 'MOV-${DateTime.now().millisecondsSinceEpoch}',
+        bikeSerialNumber: replacementBikeSerial,
+        userIdentifier: 'Abonné (Échange vélo)',
+        userType: 'Abonné',
+        stationId: stationId,
+        type: 'Échange après panne',
+        timestamp: DateTime.now(),
+        durationMinutes: 0,
+      ),
+    );
+    notifyListeners();
+  }
+
+  // --- SPRINT 3 BLOC B: MAINTENANCE & INSPECTION ---
+
+  // US 13: Contrôle journalier & création réclamation
+  void createDailyInspectionComplaint({
+    required String bikeId,
+    required String technicianName,
+    required String diagnostic,
+    required String severity,
+  }) {
+    final complaint = ComplaintModel(
+      id: 'REC-${DateTime.now().millisecondsSinceEpoch.toString().substring(8)}',
+      bikeId: bikeId,
+      technicianName: technicianName,
+      diagnostic: diagnostic,
+      severity: severity,
+      date: DateTime.now(),
+      status: ComplaintStatus.ouverte,
+    );
+    _complaints.insert(0, complaint);
+    _firebase.saveComplaint(complaint);
+
+    // Update bike status to enPanne
+    final bIndex = _bikes.indexWhere((b) => b.id == bikeId);
+    if (bIndex != -1) {
+      _bikes[bIndex].status = BikeStatus.enPanne;
+    }
+    notifyListeners();
+  }
+
+  // US 15: Planifier une action de réparation
+  void scheduleRepair({
+    required String complaintId,
+    required String technicianName,
+    required DateTime scheduledDate,
+    required String workshop,
+  }) {
+    final cIndex = _complaints.indexWhere((c) => c.id == complaintId);
+    if (cIndex != -1) {
+      _complaints[cIndex].status = ComplaintStatus.planifiee;
+      final repair = RepairModel(
+        id: 'REP-${DateTime.now().millisecondsSinceEpoch.toString().substring(8)}',
+        complaintId: complaintId,
+        bikeId: _complaints[cIndex].bikeId,
+        technicianName: technicianName,
+        scheduledDate: scheduledDate,
+        workshop: workshop,
+        status: RepairStatus.planifiee,
+      );
+      _repairs.insert(0, repair);
+      _firebase.saveRepair(repair);
+      notifyListeners();
+    }
+  }
+
+  // US 16: Récupération du vélo vers l'atelier
+  void pickupBikeForRepair(String repairId) {
+    final rIndex = _repairs.indexWhere((r) => r.id == repairId);
+    if (rIndex != -1) {
+      _repairs[rIndex].status = RepairStatus.enCours;
+      final bIndex = _bikes.indexWhere((b) => b.id == _repairs[rIndex].bikeId);
+      if (bIndex != -1) {
+        _bikes[bIndex].status = BikeStatus.enReparation;
+      }
+      notifyListeners();
+    }
+  }
+
+  // US 17: Clôturer réparation et remettre le vélo disponible
+  void closeRepair(String repairId, String returnStationId) {
+    final rIndex = _repairs.indexWhere((r) => r.id == repairId);
+    if (rIndex != -1) {
+      _repairs[rIndex].status = RepairStatus.terminee;
+      _repairs[rIndex].closedDate = DateTime.now();
+
+      final cIndex = _complaints.indexWhere((c) => c.id == _repairs[rIndex].complaintId);
+      if (cIndex != -1) {
+        _complaints[cIndex].status = ComplaintStatus.traitee;
+      }
+
+      final bIndex = _bikes.indexWhere((b) => b.id == _repairs[rIndex].bikeId);
+      if (bIndex != -1) {
+        _bikes[bIndex].status = BikeStatus.disponible;
+        _bikes[bIndex].stationId = returnStationId;
+      }
+
+      final sIndex = _stations.indexWhere((s) => s.id == returnStationId);
+      if (sIndex != -1) {
+        _stations[sIndex].currentBikes++;
+      }
+      notifyListeners();
+    }
+  }
+
+  // US 28: Déclarer un vélo hors service (Amorti / Accidenté)
+  void decommissionBike(String bikeId, String reason) {
+    final bIndex = _bikes.indexWhere((b) => b.id == bikeId);
+    if (bIndex != -1) {
+      _bikes[bIndex].status = BikeStatus.horsService;
+      _bikes[bIndex].decommissionReason = reason;
+      notifyListeners();
+    }
+  }
+
+  // --- SPRINT 3 BLOC C: ITINÉRAIRES & MISSIONS ---
+
+  // US 19: CRUD Itinéraire
+  void addRoute({
+    required String name,
+    required String sourceStationId,
+    required String destStationId,
+    required String truckId,
+    required double distanceKm,
+    required int estimatedMinutes,
+  }) {
+    _routes.add(RouteModel(
+      id: 'RT-${DateTime.now().millisecondsSinceEpoch.toString().substring(8)}',
+      name: name,
+      sourceStationId: sourceStationId,
+      destStationId: destStationId,
+      truckId: truckId,
+      distanceKm: distanceKm,
+      estimatedMinutes: estimatedMinutes,
+    ));
+    notifyListeners();
+  }
+
+  void deleteRoute(String routeId) {
+    _routes.removeWhere((r) => r.id == routeId);
+    notifyListeners();
+  }
+
+  // US 20: Affecter un ordre de mission
+  void assignMission({
+    required String routeId,
+    required String truckId,
+    required String technicianName,
+    required String type,
+  }) {
+    final mission = MissionModel(
+      id: 'OM-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}',
+      routeId: routeId,
+      truckId: truckId,
+      technicianName: technicianName,
+      type: type,
+      date: DateTime.now(),
+      status: MissionStatus.affectee,
+    );
+    _missions.insert(0, mission);
+    _firebase.saveMission(mission);
+    notifyListeners();
+  }
+
+  // US 21, 22, 23, 24, 25: Exécuter mission & déplacer vélos
+  void startMission(String missionId) {
+    final mIndex = _missions.indexWhere((m) => m.id == missionId);
+    if (mIndex != -1) {
+      _missions[mIndex].status = MissionStatus.enCours;
+      notifyListeners();
+    }
+  }
+
+  void completeMissionAndMoveBikes({
+    required String missionId,
+    required int countToMove,
+  }) {
+    final mIndex = _missions.indexWhere((m) => m.id == missionId);
+    if (mIndex != -1) {
+      final mission = _missions[mIndex];
+      final route = _routes.firstWhere((r) => r.id == mission.routeId);
+
+      final srcIndex = _stations.indexWhere((s) => s.id == route.sourceStationId);
+      final dstIndex = _stations.indexWhere((s) => s.id == route.destStationId);
+
+      if (srcIndex != -1 && dstIndex != -1) {
+        final actualMove = _stations[srcIndex].currentBikes >= countToMove
+            ? countToMove
+            : _stations[srcIndex].currentBikes;
+
+        _stations[srcIndex].currentBikes -= actualMove;
+        _stations[dstIndex].currentBikes += actualMove;
+        mission.bikesMoved += actualMove;
+      }
+
+      mission.status = MissionStatus.terminee;
+      notifyListeners();
+    }
+  }
+
+  // --- SPRINT 3 BLOC D: ABONNEMENTS & SUIVI ---
+
+  // US 26: Demande d'abonnement
+  void submitSubscriptionApplication({
+    required String fullName,
+    required String cin,
+    required String email,
+    required String phone,
+    required String formula,
+    required String desiredPin,
+  }) {
+    final sub = SubscriptionApplicationModel(
+      id: 'SUB-${DateTime.now().millisecondsSinceEpoch.toString().substring(8)}',
+      fullName: fullName,
+      cin: cin,
+      email: email,
+      phone: phone,
+      formula: formula,
+      desiredPin: desiredPin,
+      applicationDate: DateTime.now(),
+      status: SubscriptionStatus.enAttente,
+    );
+    _subscriptions.insert(0, sub);
+    _firebase.saveSubscription(sub);
+    notifyListeners();
+  }
+
+  // US 27: Accepter ou refuser une demande d'inscription
+  void processSubscriptionApplication(String applicationId, bool accept) {
+    final subIndex = _subscriptions.indexWhere((s) => s.id == applicationId);
+    if (subIndex != -1) {
+      if (accept) {
+        _subscriptions[subIndex].status = SubscriptionStatus.acceptee;
+        final cardNum = 'VS-2026-${(1000 + _subscriptions.length).toString()}';
+        _subscriptions[subIndex].generatedCardNumber = cardNum;
+      } else {
+        _subscriptions[subIndex].status = SubscriptionStatus.refusee;
+      }
+      notifyListeners();
+    }
+  }
+}
