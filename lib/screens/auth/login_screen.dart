@@ -7,7 +7,8 @@ import '../../utils/validators.dart';
 import '../../widgets/velosf_logo.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  final bool initialSignupMode;
+  const LoginScreen({super.key, this.initialSignupMode = false});
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -27,10 +28,16 @@ class _LoginScreenState extends State<LoginScreen> {
   final _signupPassController = TextEditingController();
   String _selectedFormula = 'Annuel - 45 DT';
 
-  bool _isSignupMode = false;
+  late bool _isSignupMode;
   bool _obscurePin = true;
   String? _errorMessage;
   String? _successMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    _isSignupMode = widget.initialSignupMode;
+  }
 
   @override
   void dispose() {

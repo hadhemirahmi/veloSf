@@ -19,10 +19,10 @@ class _ReturnBikeScreenState extends State<ReturnBikeScreen>
 
   final _cardIdController = TextEditingController(text: 'OCC-892');
   String? _selectedStationForOccasional;
-  String _selectedBikeForOccasional = 'SF-1041';
+  String? _selectedBikeForOccasional;
 
-  String _selectedDefectiveBike = 'SF-1042';
-  String _selectedReplacementBike = 'SF-1015';
+  String? _selectedDefectiveBike;
+  String? _selectedReplacementBike;
   final _diagnosticController = TextEditingController(
     text: 'Chaîne qui saute et bruit de frottement frein arrière.',
   );
@@ -31,8 +31,14 @@ class _ReturnBikeScreenState extends State<ReturnBikeScreen>
   void initState() {
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
-    final stations = VeloSfDataService.instance.stations;
+    final data = VeloSfDataService.instance;
+    final stations = data.stations;
     _selectedStationForOccasional = stations.isNotEmpty ? stations.first.id : null;
+    final bikes = data.bikes;
+    _selectedBikeForOccasional = bikes.isNotEmpty ? bikes.first.serialNumber : null;
+    _selectedDefectiveBike = bikes.isNotEmpty ? bikes.first.serialNumber : null;
+    final availableBike = bikes.where((b) => b.status == BikeStatus.disponible);
+    _selectedReplacementBike = availableBike.isNotEmpty ? availableBike.first.serialNumber : null;
   }
 
   @override
@@ -95,6 +101,10 @@ class _ReturnBikeScreenState extends State<ReturnBikeScreen>
         ? _selectedStationForOccasional
         : (data.stations.isNotEmpty ? data.stations.first.id : null);
 
+    final safeBike = data.bikes.any((b) => b.serialNumber == _selectedBikeForOccasional)
+        ? _selectedBikeForOccasional
+        : (data.bikes.isNotEmpty ? data.bikes.first.serialNumber : null);
+
     return SingleChildScrollView(
       padding: const EdgeInsets.all(20),
       child: Column(
@@ -141,7 +151,8 @@ class _ReturnBikeScreenState extends State<ReturnBikeScreen>
                   const SizedBox(height: 8),
                   DropdownButtonFormField<String>(
                     isExpanded: true,
-                    initialValue: _selectedBikeForOccasional,
+                    key: ValueKey(safeBike),
+                    initialValue: safeBike,
                     items: data.bikes.map((b) => DropdownMenuItem(value: b.serialNumber, child: Text('${b.serialNumber} (${b.type} - ${b.color})'))).toList(),
                     onChanged: (val) { if (val != null) setState(() => _selectedBikeForOccasional = val); },
                     decoration: const InputDecoration(prefixIcon: Icon(Icons.pedal_bike)),
@@ -161,7 +172,7 @@ class _ReturnBikeScreenState extends State<ReturnBikeScreen>
                     width: double.infinity,
                     child: ElevatedButton.icon(
                       style: ElevatedButton.styleFrom(backgroundColor: AppTheme.accentOrange, padding: const EdgeInsets.symmetric(vertical: 16)),
-                      onPressed: safeStation == null ? null : () {
+                      onPressed: (safeStation == null || safeBike == null) ? null : () {
                         final cardErr = Validators.validateRequired(_cardIdController.text, "Le numéro de carte");
                         if (cardErr != null) {
                           ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(cardErr)));
@@ -169,7 +180,7 @@ class _ReturnBikeScreenState extends State<ReturnBikeScreen>
                         }
 
                         data.returnOccasionalBike(
-                          bikeSerialNumber: _selectedBikeForOccasional,
+                          bikeSerialNumber: safeBike,
                           targetStationId: safeStation,
                           cardId: _cardIdController.text.trim(),
                         );
@@ -189,6 +200,16 @@ class _ReturnBikeScreenState extends State<ReturnBikeScreen>
   }
 
   Widget _buildDefectiveBikeExchangeTab(BuildContext context, String Function(String) tr, VeloSfDataService data) {
+    final seenAll = <String>{};
+    final uniqueBikes = data.bikes.where((b) => seenAll.add(b.serialNumber)).toList();
+    final safeDefective = uniqueBikes.any((b) => b.serialNumber == _selectedDefectiveBike)
+        ? _selectedDefectiveBike
+        : (uniqueBikes.isNotEmpty ? uniqueBikes.first.serialNumber : null);
+
+    final availableBikes = uniqueBikes.where((b) => b.status == BikeStatus.disponible).toList();
+    final safeReplacement = availableBikes.any((b) => b.serialNumber == _selectedReplacementBike)
+        ? _selectedReplacementBike
+        : (availableBikes.isNotEmpty ? availableBikes.first.serialNumber : null);
     return SingleChildScrollView(
       padding: const EdgeInsets.all(20),
       child: Column(
@@ -219,8 +240,9 @@ class _ReturnBikeScreenState extends State<ReturnBikeScreen>
                   const SizedBox(height: 8),
                   DropdownButtonFormField<String>(
                     isExpanded: true,
-                    initialValue: _selectedDefectiveBike,
-                    items: data.bikes.map((b) => DropdownMenuItem(value: b.serialNumber, child: Text('${b.serialNumber} - ${b.type} (${b.color})'))).toList(),
+                    key: ValueKey('defective-$safeDefective'),
+                    initialValue: safeDefective,
+                    items: uniqueBikes.map((b) => DropdownMenuItem(value: b.serialNumber, child: Text('${b.serialNumber} - ${b.type} (${b.color})'))).toList(),
                     onChanged: (val) { if (val != null) setState(() => _selectedDefectiveBike = val); },
                     decoration: const InputDecoration(prefixIcon: Icon(Icons.error_outline)),
                   ),
@@ -233,8 +255,9 @@ class _ReturnBikeScreenState extends State<ReturnBikeScreen>
                   const SizedBox(height: 8),
                   DropdownButtonFormField<String>(
                     isExpanded: true,
-                    initialValue: _selectedReplacementBike,
-                    items: data.bikes.where((b) => b.status == BikeStatus.disponible).map((b) => DropdownMenuItem(value: b.serialNumber, child: Text('${b.serialNumber} (${b.type} - ${b.color})'))).toList(),
+                    key: ValueKey('replacement-$safeReplacement'),
+                    initialValue: safeReplacement,
+                    items: availableBikes.map((b) => DropdownMenuItem(value: b.serialNumber, child: Text('${b.serialNumber} (${b.type} - ${b.color})'))).toList(),
                     onChanged: (val) { if (val != null) setState(() => _selectedReplacementBike = val); },
                     decoration: const InputDecoration(prefixIcon: Icon(Icons.sync)),
                   ),
@@ -249,11 +272,15 @@ class _ReturnBikeScreenState extends State<ReturnBikeScreen>
                           ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(diagErr)));
                           return;
                         }
+                        if (safeDefective == null || safeReplacement == null) {
+                          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Veuillez sélectionner les vélos.')));
+                          return;
+                        }
 
                         final stationId = data.stations.isNotEmpty ? data.stations.first.id : '';
                         data.returnDefectiveBikeAndExchange(
-                          defectiveBikeSerial: _selectedDefectiveBike,
-                          replacementBikeSerial: _selectedReplacementBike,
+                          defectiveBikeSerial: safeDefective,
+                          replacementBikeSerial: safeReplacement,
                           stationId: stationId,
                           diagnostic: _diagnosticController.text.trim(),
                         );

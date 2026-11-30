@@ -6,6 +6,7 @@ import 'l10n/app_translations.dart';
 import 'screens/home_screen.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/onboarding_screen.dart';
+import 'screens/landing_page_screen.dart';
 import 'screens/admin/admin_dashboard_screen.dart';
 import 'screens/admin/users_management_screen.dart';
 import 'screens/technician/technician_dashboard_screen.dart';
@@ -85,21 +86,22 @@ class VeloSfApp extends StatelessWidget {
           initialRoute: '/',
           routes: {
             '/': (context) => const AuthGate(),
-            '/home': (context) => const HomeScreen(),
+            '/landing': (context) => const LandingPageScreen(),
+            '/home': (context) => const RequireAuthGuard(child: HomeScreen()),
             '/login': (context) => const LoginScreen(),
-            '/admin': (context) => const AdminDashboardScreen(),
-            '/technician': (context) => const TechnicianDashboardScreen(),
-            '/users': (context) => const UsersManagementScreen(),
-            '/client': (context) => const ClientHomeScreen(),
-            '/velos': (context) => const GestionVelosScreen(),
-            '/fournisseurs': (context) => const GestionFournisseursScreen(),
-            '/stations': (context) => const ConsultationStationsScreen(),
-            '/rental': (context) => const RentalScreen(),
-            '/return': (context) => const ReturnBikeScreen(),
-            '/maintenance': (context) => const MaintenanceScreen(),
-            '/routes': (context) => const RoutesAndMissionsScreen(),
-            '/subscriptions': (context) => const SubscriptionsAndMovementsScreen(),
-            '/planifier-reparation': (context) => const PlanifierReparationScreen(),
+            '/admin': (context) => const RequireAuthGuard(child: AdminDashboardScreen()),
+            '/technician': (context) => const RequireAuthGuard(child: TechnicianDashboardScreen()),
+            '/users': (context) => const RequireAuthGuard(child: UsersManagementScreen()),
+            '/client': (context) => const RequireAuthGuard(child: ClientHomeScreen()),
+            '/velos': (context) => const RequireAuthGuard(child: GestionVelosScreen()),
+            '/fournisseurs': (context) => const RequireAuthGuard(child: GestionFournisseursScreen()),
+            '/stations': (context) => const RequireAuthGuard(child: ConsultationStationsScreen()),
+            '/rental': (context) => const RequireAuthGuard(child: RentalScreen()),
+            '/return': (context) => const RequireAuthGuard(child: ReturnBikeScreen()),
+            '/maintenance': (context) => const RequireAuthGuard(child: MaintenanceScreen()),
+            '/routes': (context) => const RequireAuthGuard(child: RoutesAndMissionsScreen()),
+            '/subscriptions': (context) => const RequireAuthGuard(child: SubscriptionsAndMovementsScreen()),
+            '/planifier-reparation': (context) => const RequireAuthGuard(child: PlanifierReparationScreen()),
           },
         );
       },
@@ -139,6 +141,25 @@ class _AuthGateState extends State<AuthGate> {
     if (auth.isAuthenticated) {
       return const HomeScreen();
     }
+    // Sur le Web et ordinateurs de bureau, la page d'accueil officielle pour les visiteurs est la Landing Page
+    if (kIsWeb || !isMobile) {
+      return const LandingPageScreen();
+    }
     return const LoginScreen();
+  }
+}
+
+/// Empêche tout accès aux fonctionnalités sans authentification préalable (login ou inscription).
+class RequireAuthGuard extends StatelessWidget {
+  final Widget child;
+  const RequireAuthGuard({super.key, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final auth = context.watch<AuthService>();
+    if (!auth.isAuthenticated) {
+      return const LoginScreen();
+    }
+    return child;
   }
 }

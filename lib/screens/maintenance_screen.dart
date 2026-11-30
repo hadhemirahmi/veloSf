@@ -18,7 +18,7 @@ class _MaintenanceScreenState extends State<MaintenanceScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
 
-  String _selectedInspectionBike = 'B-01';
+  String? _selectedInspectionBike;
   final _technicianController = TextEditingController(text: 'Ahmed Karray');
   final _diagnosticController = TextEditingController(text: 'Plaquettes de frein usées, tension câble faible');
   String _severity = 'Critique';
@@ -92,6 +92,11 @@ class _MaintenanceScreenState extends State<MaintenanceScreen>
   }
 
   Widget _buildDailyInspectionTab(BuildContext context, String Function(String) tr, VeloSfDataService data) {
+    final bikeIds = data.bikes.map((b) => b.id).toSet();
+    final selectedBikeId = (_selectedInspectionBike != null && bikeIds.contains(_selectedInspectionBike))
+        ? _selectedInspectionBike
+        : (data.bikes.isNotEmpty ? data.bikes.first.id : null);
+
     return SingleChildScrollView(
       padding: const EdgeInsets.all(20),
       child: Column(
@@ -133,7 +138,8 @@ class _MaintenanceScreenState extends State<MaintenanceScreen>
                   const Text('Sélectionner le vélo à contrôler', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                   const SizedBox(height: 8),
                   DropdownButtonFormField<String>(
-                    initialValue: _selectedInspectionBike,
+                    key: ValueKey(selectedBikeId),
+                    initialValue: selectedBikeId,
                     items: data.bikes.map((b) => DropdownMenuItem(value: b.id, child: Text('${b.serialNumber} - ${b.type} (${b.color}) [${b.status.name}]'))).toList(),
                     onChanged: (val) { if (val != null) setState(() => _selectedInspectionBike = val); },
                     decoration: const InputDecoration(prefixIcon: Icon(Icons.pedal_bike)),
@@ -172,8 +178,15 @@ class _MaintenanceScreenState extends State<MaintenanceScreen>
                           return;
                         }
 
+                        if (selectedBikeId == null) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('Veuillez sélectionner un vélo.')),
+                          );
+                          return;
+                        }
+
                         data.createDailyInspectionComplaint(
-                          bikeId: _selectedInspectionBike,
+                          bikeId: selectedBikeId,
                           technicianName: _technicianController.text.trim(),
                           diagnostic: _diagnosticController.text.trim(),
                           severity: _severity,
@@ -194,12 +207,22 @@ class _MaintenanceScreenState extends State<MaintenanceScreen>
   }
 
   Widget _buildComplaintsTab(BuildContext context, String Function(String) tr, VeloSfDataService data) {
+    if (data.complaints.isEmpty) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(32),
+          child: Text('Aucune réclamation enregistrée dans la base.', style: TextStyle(color: AppTheme.textMuted)),
+        ),
+      );
+    }
+
     return ListView.builder(
       padding: const EdgeInsets.all(16),
       itemCount: data.complaints.length,
       itemBuilder: (context, index) {
         final comp = data.complaints[index];
-        final bike = data.bikes.firstWhere((b) => b.id == comp.bikeId, orElse: () => data.bikes.first);
+        final bike = data.bikes.where((b) => b.id == comp.bikeId).firstOrNull;
+        final bikeLabel = bike != null ? bike.serialNumber : (comp.bikeId.isNotEmpty ? comp.bikeId : 'Inconnu');
 
         Color badgeColor;
         if (comp.severity == 'Critique') {
@@ -227,7 +250,7 @@ class _MaintenanceScreenState extends State<MaintenanceScreen>
                         child: Text(comp.id, style: const TextStyle(fontWeight: FontWeight.bold, color: AppTheme.primaryBlue)),
                       ),
                       const SizedBox(width: 8),
-                      Text('Vélo #${bike.serialNumber}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                      Text('Vélo #$bikeLabel', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                     ]),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -345,12 +368,22 @@ class _MaintenanceScreenState extends State<MaintenanceScreen>
   }
 
   Widget _buildRepairsTab(BuildContext context, String Function(String) tr, VeloSfDataService data) {
+    if (data.repairs.isEmpty) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(32),
+          child: Text('Aucune réparation en cours.', style: TextStyle(color: AppTheme.textMuted)),
+        ),
+      );
+    }
+
     return ListView.builder(
       padding: const EdgeInsets.all(16),
       itemCount: data.repairs.length,
       itemBuilder: (context, index) {
         final rep = data.repairs[index];
-        final bike = data.bikes.firstWhere((b) => b.id == rep.bikeId, orElse: () => data.bikes.first);
+        final bike = data.bikes.where((b) => b.id == rep.bikeId).firstOrNull;
+        final bikeLabel = bike != null ? bike.serialNumber : (rep.bikeId.isNotEmpty ? rep.bikeId : 'Inconnu');
 
         return Card(
           margin: const EdgeInsets.only(bottom: 14),
@@ -361,7 +394,7 @@ class _MaintenanceScreenState extends State<MaintenanceScreen>
               children: [
                 Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
                   Expanded(
-                    child: Text('${rep.id} - Vélo #${bike.serialNumber}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                    child: Text('${rep.id} - Vélo #$bikeLabel', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                   ),
                   const SizedBox(width: 8),
                   Container(
@@ -386,18 +419,19 @@ class _MaintenanceScreenState extends State<MaintenanceScreen>
                       onPressed: () {
                         final targetStationId = data.stations.isNotEmpty
                             ? data.stations.first.id
-                            : bike.stationId;
+                            : (bike?.stationId ?? '');
                         data.closeRepair(rep.id, targetStationId);
                       },
                       icon: const Icon(Icons.check, size: 16),
                       label: Text(tr('closeRepair')),
                     ),
-                  OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(foregroundColor: AppTheme.errorRed),
-                    onPressed: () => _showDecommissionDialog(context, bike, data),
-                    icon: const Icon(Icons.delete_forever, size: 16),
-                    label: Text(tr('decommissionBike')),
-                  ),
+                  if (bike != null)
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(foregroundColor: AppTheme.errorRed),
+                      onPressed: () => _showDecommissionDialog(context, bike, data),
+                      icon: const Icon(Icons.delete_forever, size: 16),
+                      label: Text(tr('decommissionBike')),
+                    ),
                 ]),
               ],
             ),

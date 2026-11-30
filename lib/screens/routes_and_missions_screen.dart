@@ -24,8 +24,8 @@ class _RoutesAndMissionsScreenState extends State<RoutesAndMissionsScreen>
   final _distanceController = TextEditingController(text: '6.5');
   final _timeController = TextEditingController(text: '22');
 
-  String _missionRoute = 'RT-101';
-  String _missionTruck = 'TR-01';
+  String? _missionRoute;
+  String? _missionTruck;
   final _missionTechController = TextEditingController(text: 'Ahmed Karray');
   String _missionType = 'Rééquilibrage des stations';
 
@@ -116,76 +116,93 @@ class _RoutesAndMissionsScreenState extends State<RoutesAndMissionsScreen>
             ],
           ),
           const SizedBox(height: 16),
-          ...data.missions.map((mission) {
-            final route = data.routes.firstWhere((r) => r.id == mission.routeId, orElse: () => data.routes.first);
-            final truck = data.trucks.firstWhere((t) => t.id == mission.truckId, orElse: () => data.trucks.first);
-            final srcMatches = data.stations.where((s) => s.id == route.sourceStationId);
-            final dstMatches = data.stations.where((s) => s.id == route.destStationId);
-            final srcName = srcMatches.isNotEmpty ? srcMatches.first.name : route.sourceStationId;
-            final dstName = dstMatches.isNotEmpty ? dstMatches.first.name : route.destStationId;
-
-            return Card(
-              margin: const EdgeInsets.only(bottom: 14),
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                    Expanded(child: Text('${mission.id} • ${mission.type}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15))),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: mission.status == MissionStatus.terminee ? AppTheme.successGreen.withValues(alpha: 0.15) : AppTheme.secondaryOrange.withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(mission.status.name.toUpperCase(), style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: mission.status == MissionStatus.terminee ? AppTheme.successGreen : AppTheme.secondaryOrange)),
-                    ),
-                  ]),
-                  const SizedBox(height: 10),
-                  Row(children: [
-                    const Icon(Icons.alt_route, size: 18, color: AppTheme.primaryBlue),
-                    const SizedBox(width: 8),
-                    Expanded(child: Text('$srcName ➔ $dstName', style: const TextStyle(fontWeight: FontWeight.w600))),
-                  ]),
-                  const SizedBox(height: 6),
-                  Row(children: [
-                    const Icon(Icons.local_shipping_outlined, size: 18, color: AppTheme.textMuted),
-                    const SizedBox(width: 8),
-                    Expanded(child: Text('${truck.modelName} (${truck.plateNumber})', style: const TextStyle(color: AppTheme.textMuted))),
-                  ]),
-                  const SizedBox(height: 6),
-                  Row(children: [
-                    const Icon(Icons.person_outline, size: 18, color: AppTheme.textMuted),
-                    const SizedBox(width: 8),
-                    Expanded(child: Text('Technicien: ${mission.technicianName}', style: const TextStyle(color: AppTheme.textMuted))),
-                  ]),
-                  const Divider(height: 20),
-                  Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                    Expanded(child: Text('Vélos transférés: ${mission.bikesMoved}', style: const TextStyle(fontWeight: FontWeight.bold, color: AppTheme.royalBlue))),
-                    if (mission.status == MissionStatus.affectee)
-                      ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(backgroundColor: AppTheme.royalBlue),
-                        onPressed: () => data.startMission(mission.id),
-                        icon: const Icon(Icons.play_arrow, size: 18),
-                        label: Text(tr('startMission')),
-                      )
-                    else if (mission.status == MissionStatus.enCours)
-                      ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(backgroundColor: AppTheme.successGreen),
-                        onPressed: () => _showCompleteMissionDialog(context, mission, data),
-                        icon: const Icon(Icons.check, size: 18),
-                        label: Text(tr('completeMission')),
-                      ),
-                  ]),
-                ]),
+          if (data.missions.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 40),
+              child: Center(
+                child: Text('Aucun ordre de mission enregistré.', style: TextStyle(color: AppTheme.textMuted)),
               ),
-            );
-          }),
+            )
+          else
+            ...data.missions.map((mission) {
+              final route = data.routes.where((r) => r.id == mission.routeId).firstOrNull;
+              final truck = data.trucks.where((t) => t.id == mission.truckId).firstOrNull;
+              final srcMatches = data.stations.where((s) => s.id == (route?.sourceStationId ?? ''));
+              final dstMatches = data.stations.where((s) => s.id == (route?.destStationId ?? ''));
+              final srcName = srcMatches.isNotEmpty ? srcMatches.first.name : (route?.sourceStationId ?? 'Station départ');
+              final dstName = dstMatches.isNotEmpty ? dstMatches.first.name : (route?.destStationId ?? 'Station arrivée');
+              final truckLabel = truck != null ? '${truck.modelName} (${truck.plateNumber})' : 'Camion non assigné';
+
+              return Card(
+                margin: const EdgeInsets.only(bottom: 14),
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                      Expanded(child: Text('${mission.id} • ${mission.type}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15))),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: mission.status == MissionStatus.terminee ? AppTheme.successGreen.withValues(alpha: 0.15) : AppTheme.secondaryOrange.withValues(alpha: 0.15),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(mission.status.name.toUpperCase(), style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: mission.status == MissionStatus.terminee ? AppTheme.successGreen : AppTheme.secondaryOrange)),
+                      ),
+                    ]),
+                    const SizedBox(height: 10),
+                    Row(children: [
+                      const Icon(Icons.alt_route, size: 18, color: AppTheme.primaryBlue),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text('$srcName ➔ $dstName', style: const TextStyle(fontWeight: FontWeight.w600))),
+                    ]),
+                    const SizedBox(height: 6),
+                    Row(children: [
+                      const Icon(Icons.local_shipping_outlined, size: 18, color: AppTheme.textMuted),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text(truckLabel, style: const TextStyle(color: AppTheme.textMuted))),
+                    ]),
+                    const SizedBox(height: 6),
+                    Row(children: [
+                      const Icon(Icons.person_outline, size: 18, color: AppTheme.textMuted),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text('Technicien: ${mission.technicianName}', style: const TextStyle(color: AppTheme.textMuted))),
+                    ]),
+                    const Divider(height: 20),
+                    Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                      Expanded(child: Text('Vélos transférés: ${mission.bikesMoved}', style: const TextStyle(fontWeight: FontWeight.bold, color: AppTheme.royalBlue))),
+                      if (mission.status == MissionStatus.affectee)
+                        ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(backgroundColor: AppTheme.royalBlue),
+                          onPressed: () => data.startMission(mission.id),
+                          icon: const Icon(Icons.play_arrow, size: 18),
+                          label: Text(tr('startMission')),
+                        )
+                      else if (mission.status == MissionStatus.enCours)
+                        ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(backgroundColor: AppTheme.successGreen),
+                          onPressed: () => _showCompleteMissionDialog(context, mission, data),
+                          icon: const Icon(Icons.check, size: 18),
+                          label: Text(tr('completeMission')),
+                        ),
+                    ]),
+                  ]),
+                ),
+              );
+            }),
         ],
       ),
     );
   }
 
   void _showCreateMissionDialog(BuildContext context, String Function(String) tr, VeloSfDataService data) {
+    // Resolve safe defaults from live data
+    if (_missionRoute == null || !data.routes.any((r) => r.id == _missionRoute)) {
+      _missionRoute = data.routes.isNotEmpty ? data.routes.first.id : null;
+    }
+    if (_missionTruck == null || !data.trucks.any((t) => t.id == _missionTruck)) {
+      _missionTruck = data.trucks.isNotEmpty ? data.trucks.first.id : null;
+    }
+
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -230,9 +247,13 @@ class _RoutesAndMissionsScreenState extends State<RoutesAndMissionsScreen>
                 ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(techErr)));
                 return;
               }
+              if (_missionRoute == null || _missionTruck == null) {
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Veuillez sélectionner un itinéraire et un camion.')));
+                return;
+              }
               data.assignMission(
-                routeId: _missionRoute,
-                truckId: _missionTruck,
+                routeId: _missionRoute!,
+                truckId: _missionTruck!,
                 technicianName: _missionTechController.text.trim(),
                 type: _missionType,
               );
@@ -298,23 +319,36 @@ class _RoutesAndMissionsScreenState extends State<RoutesAndMissionsScreen>
           ],
         ),
         const SizedBox(height: 16),
-        ...data.routes.map((route) {
-          final srcMatches = data.stations.where((s) => s.id == route.sourceStationId);
-          final dstMatches = data.stations.where((s) => s.id == route.destStationId);
-          final srcName = srcMatches.isNotEmpty ? srcMatches.first.name : route.sourceStationId;
-          final dstName = dstMatches.isNotEmpty ? dstMatches.first.name : route.destStationId;
-          final truck = data.trucks.firstWhere((t) => t.id == route.truckId, orElse: () => data.trucks.first);
-
-          return Card(
-            margin: const EdgeInsets.only(bottom: 12),
-            child: ListTile(
-              leading: CircleAvatar(backgroundColor: AppTheme.primaryBlue.withValues(alpha: 0.1), child: const Icon(Icons.route, color: AppTheme.primaryBlue)),
-              title: Text(route.name, style: const TextStyle(fontWeight: FontWeight.bold)),
-              subtitle: Text('$srcName ➔ $dstName\nCamion: ${truck.modelName} • ${route.distanceKm} km (~${route.estimatedMinutes} min)'),
-              trailing: IconButton(icon: const Icon(Icons.delete_outline, color: AppTheme.errorRed), onPressed: () => data.deleteRoute(route.id)),
+        if (data.routes.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 40),
+            child: Center(
+              child: Text(
+                "Aucun itinéraire enregistré dans la base.\nCliquez sur 'Créer un itinéraire' pour en ajouter un.",
+                textAlign: TextAlign.center,
+                style: TextStyle(color: AppTheme.textMuted),
+              ),
             ),
-          );
-        }),
+          )
+        else
+          ...data.routes.map((route) {
+            final srcMatches = data.stations.where((s) => s.id == route.sourceStationId);
+            final dstMatches = data.stations.where((s) => s.id == route.destStationId);
+            final srcName = srcMatches.isNotEmpty ? srcMatches.first.name : route.sourceStationId;
+            final dstName = dstMatches.isNotEmpty ? dstMatches.first.name : route.destStationId;
+            final truck = data.trucks.where((t) => t.id == route.truckId).firstOrNull;
+            final truckName = truck != null ? truck.modelName : 'Camion non assigné';
+
+            return Card(
+              margin: const EdgeInsets.only(bottom: 12),
+              child: ListTile(
+                leading: CircleAvatar(backgroundColor: AppTheme.primaryBlue.withValues(alpha: 0.1), child: const Icon(Icons.route, color: AppTheme.primaryBlue)),
+                title: Text(route.name, style: const TextStyle(fontWeight: FontWeight.bold)),
+                subtitle: Text('$srcName ➔ $dstName\nCamion: $truckName • ${route.distanceKm} km (~${route.estimatedMinutes} min)'),
+                trailing: IconButton(icon: const Icon(Icons.delete_outline, color: AppTheme.errorRed), onPressed: () => data.deleteRoute(route.id)),
+              ),
+            );
+          }),
       ]),
     );
   }

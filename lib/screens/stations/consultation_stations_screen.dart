@@ -42,7 +42,10 @@ class _ConsultationStationsScreenState
   @override
   Widget build(BuildContext context) {
     final data = context.watch<VeloSfDataService>();
-    final isAdmin = context.watch<AuthService>().activeUserRole == UserRole.admin;
+    final role = context.watch<AuthService>().activeUserRole;
+    final isAdmin = role == UserRole.admin;
+    final isTech = role == UserRole.technician;
+    final isClient = role == UserRole.subscriber || role == UserRole.occasional;
     final tr = context.watch<LocalizationService>().tr;
 
     // Calcul des KPI dynamiques
@@ -404,7 +407,13 @@ class _ConsultationStationsScreenState
                   itemCount: filteredStations.length,
                   itemBuilder: (context, index) {
                     final station = filteredStations[index];
-                    return _buildStationCard(context, station, data, isAdmin: isAdmin);
+                    return _buildStationCard(
+                      context,
+                      station,
+                      data,
+                      isAdmin: isAdmin,
+                      isClient: isClient,
+                    );
                   },
                 );
               })
@@ -555,6 +564,7 @@ class _ConsultationStationsScreenState
     StationModel station,
     VeloSfDataService data, {
     bool isAdmin = false,
+    bool isClient = false,
   }) {
     Color statusBg;
     Color statusBorder;
@@ -813,105 +823,182 @@ class _ConsultationStationsScreenState
           ),
           const Spacer(),
 
-          // Primary Action CTA Button
-          if (station.isUnderSupplied)
-            SizedBox(
-              width: double.infinity,
-              height: 36,
-              child: ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFFDC2626),
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                  padding: EdgeInsets.zero,
+          // Action Buttons: Différenciés selon Client vs Admin/Tech
+          if (isClient) ...[
+            if (station.currentBikes > 0)
+              SizedBox(
+                width: double.infinity,
+                height: 38,
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppTheme.accentOrange,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                    padding: EdgeInsets.zero,
+                  ),
+                  icon: const Icon(Icons.pedal_bike, size: 16),
+                  label: Text(
+                    "${LocalizationService.instance.tr('rentBikeAtStation')} (${station.currentBikes} ${LocalizationService.instance.tr('dispoShort')})",
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                  ),
+                  onPressed: () {
+                    Navigator.pushNamed(context, '/rental');
+                  },
                 ),
-                icon: const Icon(Icons.local_shipping, size: 14),
-                label: const Text(
-                  "Planifier rééquilibrage urgent",
-                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold),
+              )
+            else
+              SizedBox(
+                width: double.infinity,
+                height: 38,
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFFF1F5F9),
+                    foregroundColor: const Color(0xFF94A3B8),
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                    padding: EdgeInsets.zero,
+                  ),
+                  icon: const Icon(Icons.block, size: 16),
+                  label: Text(
+                    LocalizationService.instance.tr('noRentalsFound'),
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                  ),
+                  onPressed: null,
                 ),
-                onPressed: () {
-                  Navigator.pushNamed(context, '/routes');
-                },
               ),
-            )
-          else if (station.isOverSaturated)
-            SizedBox(
-              width: double.infinity,
-              height: 36,
-              child: ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFFEA6A10),
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                  padding: EdgeInsets.zero,
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppTheme.primaryBlue,
+                      side: const BorderSide(color: Color(0xFFE2E8F0)),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      padding: EdgeInsets.zero,
+                    ),
+                    icon: const Icon(Icons.assignment_return_outlined, size: 13),
+                    label: Text(LocalizationService.instance.tr('returnBikeAction'), style: const TextStyle(fontSize: 11)),
+                    onPressed: () => Navigator.pushNamed(context, '/return'),
+                  ),
                 ),
-                icon: const Icon(Icons.upload, size: 14),
-                label: const Text(
-                  "Délester les vélos excédentaires",
-                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFF475569),
+                      side: const BorderSide(color: Color(0xFFE2E8F0)),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      padding: EdgeInsets.zero,
+                    ),
+                    icon: const Icon(Icons.near_me_outlined, size: 13),
+                    label: Text(LocalizationService.instance.tr('locateAction'), style: const TextStyle(fontSize: 11)),
+                    onPressed: () => Navigator.pushNamed(context, '/rental'),
+                  ),
                 ),
-                onPressed: () {
-                  Navigator.pushNamed(context, '/routes');
-                },
-              ),
-            )
-          else
-            SizedBox(
-              width: double.infinity,
-              height: 36,
-              child: ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFFEFF6FF),
-                  foregroundColor: const Color(0xFF1D4ED8),
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                  padding: EdgeInsets.zero,
-                ),
-                icon: const Icon(Icons.tune, size: 14),
-                label: const Text(
-                  "Ajuster le stock",
-                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold),
-                ),
-                onPressed: () {
-                  Navigator.pushNamed(context, '/velos');
-                },
-              ),
+              ],
             ),
-          const SizedBox(height: 8),
+          ] else ...[
+            // Primary Action CTA Button (Admin / Tech)
+            if (station.isUnderSupplied)
+              SizedBox(
+                width: double.infinity,
+                height: 36,
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFFDC2626),
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                    padding: EdgeInsets.zero,
+                  ),
+                  icon: const Icon(Icons.local_shipping, size: 14),
+                  label: const Text(
+                    "Planifier rééquilibrage urgent",
+                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold),
+                  ),
+                  onPressed: () {
+                    Navigator.pushNamed(context, '/routes');
+                  },
+                ),
+              )
+            else if (station.isOverSaturated)
+              SizedBox(
+                width: double.infinity,
+                height: 36,
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFFEA6A10),
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                    padding: EdgeInsets.zero,
+                  ),
+                  icon: const Icon(Icons.upload, size: 14),
+                  label: const Text(
+                    "Délester les vélos excédentaires",
+                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold),
+                  ),
+                  onPressed: () {
+                    Navigator.pushNamed(context, '/routes');
+                  },
+                ),
+              )
+            else
+              SizedBox(
+                width: double.infinity,
+                height: 36,
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFFEFF6FF),
+                    foregroundColor: const Color(0xFF1D4ED8),
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                    padding: EdgeInsets.zero,
+                  ),
+                  icon: const Icon(Icons.tune, size: 14),
+                  label: const Text(
+                    "Ajuster le stock",
+                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold),
+                  ),
+                  onPressed: () {
+                    Navigator.pushNamed(context, '/velos');
+                  },
+                ),
+              ),
+            const SizedBox(height: 8),
 
-          // Secondary row (Historique & Localiser)
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: const Color(0xFF475569),
-                    side: const BorderSide(color: Color(0xFFE2E8F0)),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                    padding: EdgeInsets.zero,
+            // Secondary row (Historique & Localiser)
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFF475569),
+                      side: const BorderSide(color: Color(0xFFE2E8F0)),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      padding: EdgeInsets.zero,
+                    ),
+                    icon: const Icon(Icons.history, size: 13),
+                    label: const Text("Historique", style: TextStyle(fontSize: 11)),
+                    onPressed: () => Navigator.pushNamed(context, '/subscriptions'),
                   ),
-                  icon: const Icon(Icons.history, size: 13),
-                  label: const Text("Historique", style: TextStyle(fontSize: 11)),
-                  onPressed: () => Navigator.pushNamed(context, '/subscriptions'),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: const Color(0xFF475569),
-                    side: const BorderSide(color: Color(0xFFE2E8F0)),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                    padding: EdgeInsets.zero,
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFF475569),
+                      side: const BorderSide(color: Color(0xFFE2E8F0)),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      padding: EdgeInsets.zero,
+                    ),
+                    icon: const Icon(Icons.near_me_outlined, size: 13),
+                    label: const Text("Localiser", style: TextStyle(fontSize: 11)),
+                    onPressed: () => Navigator.pushNamed(context, '/rental'),
                   ),
-                  icon: const Icon(Icons.near_me_outlined, size: 13),
-                  label: const Text("Localiser", style: TextStyle(fontSize: 11)),
-                  onPressed: () => Navigator.pushNamed(context, '/rental'),
                 ),
-              ),
-            ],
-          ),
+              ],
+            ),
+          ],
         ],
       ),
     );

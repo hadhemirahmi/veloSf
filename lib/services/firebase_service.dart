@@ -92,6 +92,12 @@ class FirebaseService {
   CollectionReference<Map<String, dynamic>>? get movementsRef =>
       _firestore?.collection('Mouvements');
 
+  CollectionReference<Map<String, dynamic>>? get locationsRef =>
+      _firestore?.collection('Locations');
+
+  CollectionReference<Map<String, dynamic>>? get notificationsRef =>
+      _firestore?.collection('Notifications');
+
   CollectionReference<Map<String, dynamic>>? get usersRef =>
       _firestore?.collection('utilisateurs');
 
@@ -351,6 +357,79 @@ class FirebaseService {
       });
     } catch (e) {
       debugPrint('Error writing movement to Firestore: $e');
+    }
+  }
+
+  /// Sync a route (itinéraire) to Firestore
+  Future<void> saveRoute(RouteModel route) async {
+    if (!_isInitialized || routesRef == null) return;
+    try {
+      await routesRef!.doc(route.id).set({
+        'name': route.name,
+        'sourceStationId': route.sourceStationId,
+        'destStationId': route.destStationId,
+        'truckId': route.truckId,
+        'distanceKm': route.distanceKm,
+        'estimatedMinutes': route.estimatedMinutes,
+      }, SetOptions(merge: true));
+    } catch (e) {
+      debugPrint('Error writing route to Firestore: $e');
+    }
+  }
+
+  /// Delete a route from Firestore
+  Future<void> deleteRoute(String routeId) async {
+    if (!_isInitialized || routesRef == null) return;
+    try {
+      await routesRef!.doc(routeId).delete();
+    } catch (e) {
+      debugPrint('Error deleting route from Firestore: $e');
+    }
+  }
+
+  /// Sync a rental (location) to Firestore
+  Future<void> saveLocation(LocationModel location) async {
+    if (!_isInitialized || locationsRef == null) return;
+    try {
+      await locationsRef!.doc(location.id).set(location.toMap(), SetOptions(merge: true));
+    } catch (e) {
+      debugPrint('Error writing location to Firestore: $e');
+    }
+  }
+
+  /// Enregistre une notification nécessaire dans Firestore
+  Future<void> saveNotification(AppNotificationModel notif) async {
+    if (!_isInitialized || notificationsRef == null) return;
+    try {
+      await notificationsRef!.doc(notif.id).set(notif.toMap(), SetOptions(merge: true));
+    } catch (e) {
+      debugPrint('Error writing notification to Firestore: $e');
+    }
+  }
+
+  /// Supprime définitivement une notification de Firestore
+  Future<void> deleteNotification(String notifId) async {
+    if (!_isInitialized || notificationsRef == null) return;
+    try {
+      await notificationsRef!.doc(notifId).delete();
+    } catch (e) {
+      debugPrint('Error deleting notification from Firestore: $e');
+    }
+  }
+
+  /// Supprime définitivement un lot de notifications de Firestore
+  Future<void> deleteNotifications(List<String> notifIds) async {
+    if (!_isInitialized || notificationsRef == null || _firestore == null || notifIds.isEmpty) {
+      return;
+    }
+    try {
+      final batch = _firestore!.batch();
+      for (final id in notifIds) {
+        batch.delete(notificationsRef!.doc(id));
+      }
+      await batch.commit();
+    } catch (e) {
+      debugPrint('Error deleting notifications batch from Firestore: $e');
     }
   }
 }

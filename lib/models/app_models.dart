@@ -172,7 +172,13 @@ class BikeModel {
       color: (data['color'] as String?) ?? (data['couleur'] as String?) ?? '',
       type: (data['type'] as String?) ?? 'Ville',
       supplier: (data['supplier'] as String?) ?? (data['fournisseurNom'] as String?) ?? '',
-      stationId: (data['stationId'] as String?) ?? '',
+      // Accept all possible Firestore field names for the station reference
+      stationId: (data['stationId'] as String?) ??
+          (data['idStation'] as String?) ??
+          (data['station_id'] as String?) ??
+          (data['stationNom'] as String?) ??
+          (data['station'] as String?) ??
+          '',
       status: parseStatus((data['status'] as String?) ?? (data['etat'] as String?)),
       decommissionReason: data['decommissionReason'] as String?,
     );
@@ -197,6 +203,36 @@ class ComplaintModel {
     required this.date,
     this.status = ComplaintStatus.ouverte,
   });
+
+  factory ComplaintModel.fromMap(Map<String, dynamic> data, String id) {
+    ComplaintStatus parseStatus(String? val) {
+      switch (val?.toLowerCase()) {
+        case 'planifiee':
+        case 'planifiée':
+          return ComplaintStatus.planifiee;
+        case 'traitee':
+        case 'traitée':
+          return ComplaintStatus.traitee;
+        default:
+          return ComplaintStatus.ouverte;
+      }
+    }
+
+    DateTime parseDate(dynamic d) {
+      if (d is String) return DateTime.tryParse(d) ?? DateTime.now();
+      return DateTime.now();
+    }
+
+    return ComplaintModel(
+      id: id,
+      bikeId: (data['bikeId'] as String?) ?? (data['veloId'] as String?) ?? '',
+      technicianName: (data['technicianName'] as String?) ?? (data['nomTechnicien'] as String?) ?? '',
+      diagnostic: (data['diagnostic'] as String?) ?? '',
+      severity: (data['severity'] as String?) ?? (data['gravite'] as String?) ?? 'Avertissement',
+      date: parseDate(data['date']),
+      status: parseStatus(data['status'] as String?),
+    );
+  }
 }
 
 class RepairModel {
@@ -221,6 +257,38 @@ class RepairModel {
     this.closedDate,
     this.notes,
   });
+
+  factory RepairModel.fromMap(Map<String, dynamic> data, String id) {
+    RepairStatus parseStatus(String? val) {
+      switch (val?.toLowerCase()) {
+        case 'encours':
+        case 'en cours':
+          return RepairStatus.enCours;
+        case 'terminee':
+        case 'terminée':
+          return RepairStatus.terminee;
+        default:
+          return RepairStatus.planifiee;
+      }
+    }
+
+    DateTime parseDate(dynamic d) {
+      if (d is String) return DateTime.tryParse(d) ?? DateTime.now();
+      return DateTime.now();
+    }
+
+    return RepairModel(
+      id: id,
+      complaintId: (data['complaintId'] as String?) ?? (data['reclamationId'] as String?) ?? '',
+      bikeId: (data['bikeId'] as String?) ?? (data['veloId'] as String?) ?? '',
+      technicianName: (data['technicianName'] as String?) ?? (data['nomTechnicien'] as String?) ?? '',
+      scheduledDate: parseDate(data['scheduledDate']),
+      workshop: (data['workshop'] as String?) ?? (data['atelier'] as String?) ?? '',
+      status: parseStatus(data['status'] as String?),
+      closedDate: data['closedDate'] != null ? parseDate(data['closedDate']) : null,
+      notes: data['notes'] as String?,
+    );
+  }
 }
 
 class TruckModel {
@@ -257,6 +325,18 @@ class RouteModel {
     required this.distanceKm,
     required this.estimatedMinutes,
   });
+
+  factory RouteModel.fromMap(Map<String, dynamic> data, String id) {
+    return RouteModel(
+      id: id,
+      name: (data['name'] as String?) ?? (data['nom'] as String?) ?? '',
+      sourceStationId: (data['sourceStationId'] as String?) ?? (data['stationDepartId'] as String?) ?? (data['source'] as String?) ?? '',
+      destStationId: (data['destStationId'] as String?) ?? (data['stationArriveeId'] as String?) ?? (data['dest'] as String?) ?? '',
+      truckId: (data['truckId'] as String?) ?? (data['camionId'] as String?) ?? '',
+      distanceKm: ((data['distanceKm'] ?? data['distance']) as num?)?.toDouble() ?? 0.0,
+      estimatedMinutes: ((data['estimatedMinutes'] ?? data['dureeEstimee']) as num?)?.toInt() ?? 0,
+    );
+  }
 }
 
 class MissionModel {
@@ -279,6 +359,37 @@ class MissionModel {
     this.status = MissionStatus.affectee,
     this.bikesMoved = 0,
   });
+
+  factory MissionModel.fromMap(Map<String, dynamic> data, String id) {
+    MissionStatus parseStatus(String? val) {
+      switch (val?.toLowerCase()) {
+        case 'encours':
+        case 'en cours':
+          return MissionStatus.enCours;
+        case 'terminee':
+        case 'terminée':
+          return MissionStatus.terminee;
+        default:
+          return MissionStatus.affectee;
+      }
+    }
+
+    DateTime parseDate(dynamic d) {
+      if (d is String) return DateTime.tryParse(d) ?? DateTime.now();
+      return DateTime.now();
+    }
+
+    return MissionModel(
+      id: id,
+      routeId: (data['routeId'] as String?) ?? '',
+      truckId: (data['truckId'] as String?) ?? '',
+      technicianName: (data['technicianName'] as String?) ?? (data['nomTechnicien'] as String?) ?? '',
+      type: (data['type'] as String?) ?? 'Rééquilibrage des stations',
+      date: parseDate(data['date']),
+      status: parseStatus(data['status'] as String?),
+      bikesMoved: ((data['bikesMoved'] ?? data['velosDeplaces']) as num?)?.toInt() ?? 0,
+    );
+  }
 }
 
 class SubscriptionApplicationModel {
@@ -414,6 +525,53 @@ class LocationModel {
 
   double get montantTotal => fraisExploitation + garantie;
   bool get isEnCours => statut == LocationStatus.enCours;
+
+  Map<String, dynamic> toMap() {
+    return {
+      'dateHeureDebut': dateHeureDebut.toIso8601String(),
+      'dateHeureFin': dateHeureFin?.toIso8601String(),
+      'dureePrevueHeures': dureePrevueHeures,
+      'statut': statut.name,
+      'veloSerialNumber': veloSerialNumber,
+      'stationDepartId': stationDepartId,
+      'stationArriveeId': stationArriveeId,
+      'userIdentifier': userIdentifier,
+      'userType': userType,
+      'fraisExploitation': fraisExploitation,
+      'garantie': garantie,
+      'carteCourteDuree': carteCourteDuree,
+    };
+  }
+
+  factory LocationModel.fromMap(Map<String, dynamic> data, String id) {
+    final rawStatus = (data['statut'] as String?)?.toLowerCase();
+    final LocationStatus status;
+    if (rawStatus == 'terminee' || rawStatus == 'terminée') {
+      status = LocationStatus.terminee;
+    } else if (rawStatus == 'annulee' || rawStatus == 'annulée') {
+      status = LocationStatus.annulee;
+    } else {
+      status = LocationStatus.enCours;
+    }
+
+    return LocationModel(
+      id: id,
+      dateHeureDebut: DateTime.tryParse(data['dateHeureDebut'] as String? ?? '') ?? DateTime.now(),
+      dateHeureFin: data['dateHeureFin'] != null
+          ? DateTime.tryParse(data['dateHeureFin'] as String)
+          : null,
+      dureePrevueHeures: (data['dureePrevueHeures'] as num?)?.toInt() ?? 1,
+      statut: status,
+      veloSerialNumber: (data['veloSerialNumber'] as String?) ?? '',
+      stationDepartId: (data['stationDepartId'] as String?) ?? '',
+      stationArriveeId: data['stationArriveeId'] as String?,
+      userIdentifier: (data['userIdentifier'] as String?) ?? '',
+      userType: (data['userType'] as String?) ?? 'Abonné',
+      fraisExploitation: (data['fraisExploitation'] as num?)?.toDouble() ?? 0.0,
+      garantie: (data['garantie'] as num?)?.toDouble() ?? 0.0,
+      carteCourteDuree: data['carteCourteDuree'] as String?,
+    );
+  }
 }
 
 class UsagerOccasionnelModel {
@@ -502,6 +660,7 @@ class AppNotificationModel {
   final NotificationType type;
   final DateTime timestamp;
   final String? routeTarget; // Route vers laquelle rediriger au clic
+  final List<UserRole> targetRoles; // Rôles destinataires (vide = tous)
   bool isRead;
 
   AppNotificationModel({
@@ -511,6 +670,54 @@ class AppNotificationModel {
     required this.type,
     required this.timestamp,
     this.routeTarget,
+    this.targetRoles = const [],
     this.isRead = false,
   });
+
+  Map<String, dynamic> toMap() {
+    return {
+      'title': title,
+      'message': message,
+      'type': type.name,
+      'timestamp': timestamp.toIso8601String(),
+      'routeTarget': routeTarget,
+      'targetRoles': targetRoles.map((r) => r.name).toList(),
+      'isRead': isRead,
+    };
+  }
+
+  factory AppNotificationModel.fromMap(Map<String, dynamic> data, String id) {
+    final rawType = (data['type'] as String?)?.toLowerCase();
+    final NotificationType parsedType;
+    switch (rawType) {
+      case 'urgent':
+        parsedType = NotificationType.urgent;
+        break;
+      case 'warning':
+        parsedType = NotificationType.warning;
+        break;
+      case 'success':
+        parsedType = NotificationType.success;
+        break;
+      default:
+        parsedType = NotificationType.info;
+    }
+
+    final rawRoles = (data['targetRoles'] as List<dynamic>?) ?? const [];
+    final parsedRoles = rawRoles
+        .map((r) => UserRole.values.where((e) => e.name == r.toString()).firstOrNull)
+        .whereType<UserRole>()
+        .toList();
+
+    return AppNotificationModel(
+      id: id,
+      title: (data['title'] as String?) ?? '',
+      message: (data['message'] as String?) ?? '',
+      type: parsedType,
+      timestamp: DateTime.tryParse(data['timestamp'] as String? ?? '') ?? DateTime.now(),
+      routeTarget: data['routeTarget'] as String?,
+      targetRoles: parsedRoles,
+      isRead: (data['isRead'] as bool?) ?? false,
+    );
+  }
 }

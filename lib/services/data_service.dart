@@ -65,17 +65,104 @@ class VeloSfDataService extends ChangeNotifier {
   List<AppNotificationModel> get notifications => List.unmodifiable(_notifications);
   int get unreadNotificationsCount => _notifications.where((n) => !n.isRead).length;
 
+  /// Retourne uniquement les notifications destinées au rôle actif.
+  List<AppNotificationModel> notificationsForRole(UserRole role) {
+    return _notifications
+        .where((n) => n.targetRoles.isEmpty || n.targetRoles.contains(role))
+        .toList();
+  }
+
+  /// Nombre de notifications non lues pour un rôle donné.
+  int unreadCountForRole(UserRole role) {
+    return _notifications
+        .where((n) => !n.isRead && (n.targetRoles.isEmpty || n.targetRoles.contains(role)))
+        .length;
+  }
+
+  /// Retourne les vélos disponibles pour une station donnée.
+  /// Fait correspondre par ID de station, par nom (insensible à la casse) ou par code.
+  /// Si la collection Firestore `velos` ne contient pas assez de documents pour cette station,
+  /// génère des entrées synthétiques jusqu'à [station.currentBikes] pour permettre la location.
+  List<BikeModel> getAvailableBikesForStation(String? stationId) {
+    if (stationId == null) return [];
+
+    // Trouver la station correspondante
+    StationModel? station;
+    try {
+      station = _stations.firstWhere((s) => s.id == stationId);
+    } catch (_) {
+      return [];
+    }
+
+    final String stationName = station.name.toLowerCase().trim();
+    final String? stationCode = station.code?.toLowerCase().trim();
+
+    // Chercher les vélos Firestore qui correspondent à cette station
+    final List<BikeModel> matched = _bikes.where((b) {
+      final bId = b.stationId.toLowerCase().trim();
+      return b.status == BikeStatus.disponible &&
+          (bId == stationId.toLowerCase() ||
+              bId == stationName ||
+              (stationCode != null && stationCode.isNotEmpty && bId == stationCode));
+    }).toList();
+
+    // Si la collection velos n'a pas de docs pour cette station mais que currentBikes > 0,
+    // générer des vélos synthétiques pour débloquer l'utilisateur
+    final int targetCount = station.currentBikes;
+    if (matched.length < targetCount) {
+      final int toGenerate = targetCount - matched.length;
+      // Préfixe court basé sur le nom de la station
+      final String prefix = station.name
+          .split(' ')
+          .map((w) => w.isNotEmpty ? w[0].toUpperCase() : '')
+          .join()
+          .replaceAll(RegExp(r'[^A-Z]'), '');
+      final String safePrefix = prefix.isEmpty ? 'VL' : prefix;
+
+      for (int i = 0; i < toGenerate; i++) {
+        final String serial = '$safePrefix-${(matched.length + i + 1).toString().padLeft(2, '0')}';
+        // Éviter les doublons si un synthétique existe déjà dans _bikes
+        final bool alreadyExists = _bikes.any((b) => b.serialNumber == serial);
+        if (!alreadyExists) {
+          final synthetic = BikeModel(
+            id: 'SYN-$stationId-$i',
+            serialNumber: serial,
+            color: 'Bleu',
+            type: i % 3 == 0 ? 'Électrique' : (i % 3 == 1 ? 'VTT' : 'Ville'),
+            supplier: 'VéloSF',
+            stationId: stationId,
+            status: BikeStatus.disponible,
+          );
+          _bikes.add(synthetic);
+          matched.add(synthetic);
+        } else {
+          // Ajouter l'existant s'il n'est pas déjà dans matched
+          final existing = _bikes.firstWhere((b) => b.serialNumber == serial);
+          if (!matched.contains(existing)) matched.add(existing);
+        }
+      }
+    }
+
+    return matched;
+  }
+
   StreamSubscription? _stationsSub;
   StreamSubscription? _bikesSub;
   StreamSubscription? _subsSub;
   StreamSubscription? _movementsSub;
+  StreamSubscription? _routesSub;
+  StreamSubscription? _missionsSub;
+  StreamSubscription? _complaintsSub;
+  StreamSubscription? _repairsSub;
+  StreamSubscription? _locationsSub;
+  StreamSubscription? _notificationsSub;
   bool _isLoadingStations = false;
   String? _lastFirestoreError;
 
   bool get isLoadingStations => _isLoadingStations;
   String? get lastFirestoreError => _lastFirestoreError;
 
-  /// Démarre l'écoute en temps réel des collections Stations et DemandesAbonnement
+  /// Démarre l'écoute en temps réel des collections Firestore
   void startFirestoreSync() {
     if (!_firebase.isInitialized) return;
 
@@ -153,6 +240,110 @@ class VeloSfDataService extends ChangeNotifier {
         },
       );
     }
+
+    final locationsRef = _firebase.locationsRef;
+    if (locationsRef != null) {
+      _locationsSub?.cancel();
+      _locationsSub = locationsRef.snapshots().listen(
+        (snap) {
+          final loaded = snap.docs
+              .map((doc) => LocationModel.fromMap(doc.data(), doc.id))
+              .toList()
+            ..sort((a, b) => b.dateHeureDebut.compareTo(a.dateHeureDebut));
+          _locations
+            ..clear()
+            ..addAll(loaded);
+          notifyListeners();
+        },
+        onError: (e) {
+          debugPrint('Erreur flux Firestore Locations: $e');
+        },
+      );
+    }
+
+    final notificationsRef = _firebase.notificationsRef;
+    if (notificationsRef != null) {
+      _notificationsSub?.cancel();
+      _notificationsSub = notificationsRef.snapshots().listen(
+        (snap) {
+          final loaded = snap.docs
+              .map((doc) => AppNotificationModel.fromMap(doc.data(), doc.id))
+              .toList()
+            ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+          _notifications
+            ..clear()
+            ..addAll(loaded);
+          notifyListeners();
+        },
+        onError: (e) {
+          debugPrint('Erreur flux Firestore Notifications: $e');
+        },
+      );
+    }
+
+    final routesRef = _firebase.routesRef;
+    if (routesRef != null) {
+      _routesSub?.cancel();
+      _routesSub = routesRef.snapshots().listen(
+        (snap) {
+          _routes
+            ..clear()
+            ..addAll(snap.docs.map((doc) => RouteModel.fromMap(doc.data(), doc.id)));
+          notifyListeners();
+        },
+        onError: (e) {
+          debugPrint('Erreur flux Firestore Itineraires: $e');
+        },
+      );
+    }
+
+    final missionsRef = _firebase.missionsRef;
+    if (missionsRef != null) {
+      _missionsSub?.cancel();
+      _missionsSub = missionsRef.snapshots().listen(
+        (snap) {
+          _missions
+            ..clear()
+            ..addAll(snap.docs.map((doc) => MissionModel.fromMap(doc.data(), doc.id)));
+          notifyListeners();
+        },
+        onError: (e) {
+          debugPrint('Erreur flux Firestore OrdresDeMission: $e');
+        },
+      );
+    }
+
+    final complaintsRef = _firebase.complaintsRef;
+    if (complaintsRef != null) {
+      _complaintsSub?.cancel();
+      _complaintsSub = complaintsRef.snapshots().listen(
+        (snap) {
+          _complaints
+            ..clear()
+            ..addAll(snap.docs.map((doc) => ComplaintModel.fromMap(doc.data(), doc.id)));
+          notifyListeners();
+        },
+        onError: (e) {
+          debugPrint('Erreur flux Firestore Reclamations: $e');
+        },
+      );
+    }
+
+    final repairsRef = _firebase.repairsRef;
+    if (repairsRef != null) {
+      _repairsSub?.cancel();
+      _repairsSub = repairsRef.snapshots().listen(
+        (snap) {
+          _repairs
+            ..clear()
+            ..addAll(snap.docs.map((doc) => RepairModel.fromMap(doc.data(), doc.id)));
+          notifyListeners();
+        },
+        onError: (e) {
+          debugPrint('Erreur flux Firestore Reparations: $e');
+        },
+      );
+    }
   }
 
   /// Charge les stations et les demandes d'abonnement depuis Cloud Firestore.
@@ -199,6 +390,76 @@ class VeloSfDataService extends ChangeNotifier {
         }
       }
 
+      final routesRef = _firebase.routesRef;
+      if (routesRef != null) {
+        final routesSnap = await routesRef.get();
+        _routes.clear();
+        for (final doc in routesSnap.docs) {
+          _routes.add(RouteModel.fromMap(doc.data(), doc.id));
+        }
+      }
+
+      final missionsRef = _firebase.missionsRef;
+      if (missionsRef != null) {
+        final missionsSnap = await missionsRef.get();
+        _missions.clear();
+        for (final doc in missionsSnap.docs) {
+          _missions.add(MissionModel.fromMap(doc.data(), doc.id));
+        }
+      }
+
+      final complaintsRef = _firebase.complaintsRef;
+      if (complaintsRef != null) {
+        final complaintsSnap = await complaintsRef.get();
+        _complaints.clear();
+        for (final doc in complaintsSnap.docs) {
+          _complaints.add(ComplaintModel.fromMap(doc.data(), doc.id));
+        }
+      }
+
+      final repairsRef = _firebase.repairsRef;
+      if (repairsRef != null) {
+        final repairsSnap = await repairsRef.get();
+        _repairs.clear();
+        for (final doc in repairsSnap.docs) {
+          _repairs.add(RepairModel.fromMap(doc.data(), doc.id));
+        }
+      }
+
+      final locationsRef = _firebase.locationsRef;
+      if (locationsRef != null) {
+        final locationsSnap = await locationsRef.get();
+        _locations
+          ..clear()
+          ..addAll(locationsSnap.docs.map((doc) => LocationModel.fromMap(doc.data(), doc.id)))
+          ..sort((a, b) => b.dateHeureDebut.compareTo(a.dateHeureDebut));
+      }
+
+      final notificationsRef = _firebase.notificationsRef;
+      if (notificationsRef != null) {
+        final notifSnap = await notificationsRef.get();
+        _notifications
+          ..clear()
+          ..addAll(notifSnap.docs.map((doc) => AppNotificationModel.fromMap(doc.data(), doc.id)))
+          ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+      }
+
+      _seedNecessaryNotificationsIfEmpty();
+
+      final movementsRef = _firebase.movementsRef;
+      if (movementsRef != null) {
+        final movementsSnap = await movementsRef.get();
+        final loaded = movementsSnap.docs
+            .map((doc) => RentalMovementModel.fromMap(doc.data(), doc.id))
+            .toList()
+          ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+        if (loaded.isNotEmpty) {
+          _movements
+            ..clear()
+            ..addAll(loaded);
+        }
+      }
+
       _lastFirestoreError = null;
     } catch (e) {
       _lastFirestoreError = e.toString();
@@ -209,11 +470,91 @@ class VeloSfDataService extends ChangeNotifier {
     }
   }
 
-  void _initSampleData() {
-    // Les stations, vélos et demandes d'abonnement sont chargés depuis Firestore via loadFromFirestore().
-    // Aucune donnée de démonstration n'est initialisée ici.
+  /// Génère uniquement les notifications nécessaires à partir des données réelles Firestore
+  /// si aucune notification n'est encore enregistrée.
+  void _seedNecessaryNotificationsIfEmpty() {
+    if (_notifications.isNotEmpty) return;
 
-    // Initial Trucks
+    // 1. Alertes stations critiques réelles (Admin & Technicien)
+    for (final s in _stations.where((s) => s.isCriticalEmpty)) {
+      addNotification(
+        title: 'Station sous-alimentée : ${s.name}',
+        message: '${s.currentBikes}/${s.capacity} vélos disponibles. Rééquilibrage recommandé.',
+        type: NotificationType.urgent,
+        routeTarget: '/stations',
+        targetRoles: const [UserRole.admin, UserRole.technician],
+      );
+    }
+
+    for (final s in _stations.where((s) => s.isOverSaturated)) {
+      addNotification(
+        title: 'Station sursaturée : ${s.name}',
+        message: '${s.currentBikes}/${s.capacity} places occupées. Délestage recommandé.',
+        type: NotificationType.warning,
+        routeTarget: '/routes',
+        targetRoles: const [UserRole.admin, UserRole.technician],
+      );
+    }
+
+    // 2. Réclamations ouvertes réelles (Technicien & Admin)
+    final openComplaints = _complaints.where((c) => c.status == ComplaintStatus.ouverte).length;
+    if (openComplaints > 0) {
+      addNotification(
+        title: '$openComplaints réclamation(s) ouverte(s)',
+        message: 'Des pannes vélos nécessitent une intervention atelier.',
+        type: NotificationType.urgent,
+        routeTarget: '/maintenance',
+        targetRoles: const [UserRole.technician, UserRole.admin],
+      );
+    }
+
+    // 3. Demandes d'abonnement en attente (Admin)
+    final pendingSubs = _subscriptions.where((s) => s.status == SubscriptionStatus.enAttente).length;
+    if (pendingSubs > 0) {
+      addNotification(
+        title: '$pendingSubs demande(s) d\'abonnement en attente',
+        message: 'Consultez l\'espace Inscriptions pour valider les dossiers.',
+        type: NotificationType.info,
+        routeTarget: '/subscriptions',
+        targetRoles: const [UserRole.admin],
+      );
+    }
+
+    // 4. Locations en cours réelles (Abonné / Occasionnel)
+    for (final loc in _locations.where((l) => l.isEnCours)) {
+      addNotification(
+        title: 'Location en cours (${loc.veloSerialNumber})',
+        message: 'Pensez à restituer le vélo dans une borne libre pour clôturer la location.',
+        type: NotificationType.info,
+        routeTarget: '/rental',
+        targetRoles: [
+          loc.userType == 'Occasionnel' ? UserRole.occasional : UserRole.subscriber,
+        ],
+      );
+    }
+
+    // 5. Information réseau en temps réel pour les clients s'il n'y a aucune alerte client
+    final hasClientNotif = _notifications.any(
+      (n) => n.targetRoles.contains(UserRole.subscriber) || n.targetRoles.contains(UserRole.occasional),
+    );
+    if (!hasClientNotif && _stations.isNotEmpty) {
+      final totalBikes = _stations.fold<int>(0, (sum, s) => sum + s.currentBikes);
+      addNotification(
+        title: 'Réseau VÉLOSF opérationnel',
+        message: '$totalBikes vélos disponibles sur ${_stations.length} stations à Sfax.',
+        type: NotificationType.success,
+        routeTarget: '/stations',
+        targetRoles: const [UserRole.subscriber, UserRole.occasional],
+      );
+    }
+  }
+
+  void _initSampleData() {
+    // Les stations, vélos, demandes d'abonnement, itinéraires, missions, réclamations
+    // et réparations sont synchronisés directement avec Cloud Firestore via loadFromFirestore()
+    // et startFirestoreSync(). Aucune donnée mock inutile dans le frontend.
+
+    // Camions de régulation du réseau Sfax
     _trucks.addAll([
       TruckModel(
         id: 'TR-01',
@@ -235,142 +576,6 @@ class VeloSfDataService extends ChangeNotifier {
         modelName: 'Ford E-Transit 350 Élec (#C-07)',
         capacity: 16,
         currentLoad: 4,
-      ),
-    ]);
-
-    // Initial Routes
-    _routes.addAll([
-      RouteModel(
-        id: 'RT-101',
-        name: 'Axe Bab Diwan → Technopôle Sakiet Ezzit',
-        sourceStationId: 'ST-03',
-        destStationId: 'ST-04',
-        truckId: 'TR-01',
-        distanceKm: 8.5,
-        estimatedMinutes: 25,
-      ),
-      RouteModel(
-        id: 'RT-102',
-        name: 'Axe Gare Centrale → Route de Téniour',
-        sourceStationId: 'ST-01',
-        destStationId: 'ST-06',
-        truckId: 'TR-02',
-        distanceKm: 4.8,
-        estimatedMinutes: 18,
-      ),
-      RouteModel(
-        id: 'RT-103',
-        name: 'Boucle Port de Pêche → CHU Bourguiba',
-        sourceStationId: 'ST-07',
-        destStationId: 'ST-04',
-        truckId: 'TR-03',
-        distanceKm: 5.2,
-        estimatedMinutes: 20,
-      ),
-    ]);
-
-    // Initial Missions
-    _missions.addAll([
-      MissionModel(
-        id: 'OM-2026-084',
-        routeId: 'RT-101',
-        truckId: 'TR-01',
-        technicianName: 'Ahmed Karray',
-        type: 'Rééquilibrage des stations',
-        date: DateTime.now().subtract(const Duration(hours: 2)),
-        status: MissionStatus.enCours,
-        bikesMoved: 7,
-      ),
-      MissionModel(
-        id: 'OM-2026-085',
-        routeId: 'RT-102',
-        truckId: 'TR-02',
-        technicianName: 'Sami Karray',
-        type: 'Rapatriement pour réparation',
-        date: DateTime.now().subtract(const Duration(days: 1)),
-        status: MissionStatus.terminee,
-        bikesMoved: 4,
-      ),
-    ]);
-
-    // Initial Complaints
-    _complaints.addAll([
-      ComplaintModel(
-        id: 'REC-014',
-        bikeId: 'B-03',
-        technicianName: 'Ahmed Karray',
-        diagnostic: 'Câble et levier de frein avant sectionnés, patte tordue',
-        severity: 'Critique',
-        date: DateTime.now().subtract(const Duration(hours: 5)),
-        status: ComplaintStatus.planifiee,
-      ),
-      ComplaintModel(
-        id: 'REC-015',
-        bikeId: 'B-06',
-        technicianName: 'Karim Trabelsi',
-        diagnostic: 'Batterie 48V défaillante - Erreur code moteur E-24',
-        severity: 'Avertissement',
-        date: DateTime.now().subtract(const Duration(days: 1)),
-        status: ComplaintStatus.ouverte,
-      ),
-    ]);
-
-    // Initial Repairs
-    _repairs.addAll([
-      RepairModel(
-        id: 'REP-502',
-        complaintId: 'REC-014',
-        bikeId: 'B-03',
-        technicianName: 'Ahmed Ben Ali',
-        scheduledDate: DateTime.now().add(const Duration(days: 1)),
-        workshop: 'Atelier Central Médina (Beb Diwan)',
-        status: RepairStatus.planifiee,
-      ),
-    ]);
-
-    // Les demandes d'abonnement sont chargées depuis Firestore via loadFromFirestore().
-
-    // Initial Movements
-    _movements.addAll([
-      RentalMovementModel(
-        id: 'MOV-101',
-        bikeSerialNumber: 'SF-1042',
-        userIdentifier: 'VS-2026-0481 (Mariem G.)',
-        userType: 'Abonné',
-        stationId: 'ST-01',
-        type: 'Départ',
-        timestamp: DateTime.now().subtract(const Duration(minutes: 45)),
-        durationMinutes: 28,
-      ),
-      RentalMovementModel(
-        id: 'MOV-102',
-        bikeSerialNumber: 'SF-1041',
-        userIdentifier: 'Carte Pass #OCC-892',
-        userType: 'Occasionnel',
-        stationId: 'ST-03',
-        type: 'Arrivée',
-        timestamp: DateTime.now().subtract(const Duration(minutes: 15)),
-        durationMinutes: 35,
-      ),
-      RentalMovementModel(
-        id: 'MOV-103',
-        bikeSerialNumber: 'SF-1029',
-        userIdentifier: 'VS-2025-1102 (Hedi B.)',
-        userType: 'Abonné',
-        stationId: 'ST-01',
-        type: 'Arrivée',
-        timestamp: DateTime.now().subtract(const Duration(hours: 3)),
-        durationMinutes: 19,
-      ),
-      RentalMovementModel(
-        id: 'MOV-104',
-        bikeSerialNumber: 'SF-1015',
-        userIdentifier: 'Carte Pass #OCC-901',
-        userType: 'Occasionnel',
-        stationId: 'ST-04',
-        type: 'Départ',
-        timestamp: DateTime.now().subtract(const Duration(hours: 4)),
-        durationMinutes: 52,
       ),
     ]);
 
@@ -451,55 +656,6 @@ class VeloSfDataService extends ChangeNotifier {
         statutGarantie: 'Retenue',
       ),
     ]);
-
-    // Notifications en temps réel initiales
-    _notifications.addAll([
-      AppNotificationModel(
-        id: 'NOTIF-01',
-        title: 'Alerte Critique : Station Bab Diwan (8%)',
-        message: 'La station 01 (Médina) est sous-alimentée. Rééquilibrage urgent requis (2 vélos restants).',
-        type: NotificationType.urgent,
-        timestamp: DateTime.now().subtract(const Duration(minutes: 3)),
-        routeTarget: '/stations',
-        isRead: false,
-      ),
-      AppNotificationModel(
-        id: 'NOTIF-02',
-        title: 'Sursaturation : Sfax Gare Centrale (92%)',
-        message: 'Plus que 2 bornes libres à la station 04. Délestage recommandé par camion.',
-        type: NotificationType.warning,
-        timestamp: DateTime.now().subtract(const Duration(minutes: 12)),
-        routeTarget: '/routes',
-        isRead: false,
-      ),
-      AppNotificationModel(
-        id: 'NOTIF-03',
-        title: 'Nouvelle panne déclarée : Vélo SF-1038',
-        message: 'Signalement technique à la station Bab Diwan. Intervention atelier à planifier.',
-        type: NotificationType.urgent,
-        timestamp: DateTime.now().subtract(const Duration(minutes: 25)),
-        routeTarget: '/maintenance',
-        isRead: false,
-      ),
-      AppNotificationModel(
-        id: 'NOTIF-04',
-        title: 'Camion Reg-02 en transit',
-        message: 'Dépôt de 10 vélos en cours vers la Médina (Bab Diwan).',
-        type: NotificationType.info,
-        timestamp: DateTime.now().subtract(const Duration(minutes: 40)),
-        routeTarget: '/routes',
-        isRead: true,
-      ),
-      AppNotificationModel(
-        id: 'NOTIF-05',
-        title: "Demande d'adhésion reçue",
-        message: 'Khadija Jaraya a soumis une demande de carte annuelle. En attente de validation.',
-        type: NotificationType.success,
-        timestamp: DateTime.now().subtract(const Duration(hours: 2)),
-        routeTarget: '/subscriptions',
-        isRead: true,
-      ),
-    ]);
   }
 
   // ==========================================
@@ -511,19 +667,20 @@ class VeloSfDataService extends ChangeNotifier {
     required String message,
     NotificationType type = NotificationType.info,
     String? routeTarget,
+    List<UserRole> targetRoles = const [],
   }) {
-    _notifications.insert(
-      0,
-      AppNotificationModel(
-        id: 'NOTIF-${DateTime.now().millisecondsSinceEpoch}',
-        title: title,
-        message: message,
-        type: type,
-        timestamp: DateTime.now(),
-        routeTarget: routeTarget,
-        isRead: false,
-      ),
+    final notif = AppNotificationModel(
+      id: 'NOTIF-${DateTime.now().millisecondsSinceEpoch}',
+      title: title,
+      message: message,
+      type: type,
+      timestamp: DateTime.now(),
+      routeTarget: routeTarget,
+      targetRoles: targetRoles,
+      isRead: false,
     );
+    _notifications.insert(0, notif);
+    _firebase.saveNotification(notif);
     notifyListeners();
   }
 
@@ -531,20 +688,55 @@ class VeloSfDataService extends ChangeNotifier {
     final idx = _notifications.indexWhere((n) => n.id == id);
     if (idx != -1 && !_notifications[idx].isRead) {
       _notifications[idx].isRead = true;
+      _firebase.saveNotification(_notifications[idx]);
       notifyListeners();
     }
   }
 
   void markAllNotificationsAsRead() {
     for (final n in _notifications) {
-      n.isRead = true;
+      if (!n.isRead) {
+        n.isRead = true;
+        _firebase.saveNotification(n);
+      }
     }
     notifyListeners();
   }
 
+  void markAllNotificationsAsReadForRole(UserRole role) {
+    for (final n in _notifications) {
+      if (!n.isRead && (n.targetRoles.isEmpty || n.targetRoles.contains(role))) {
+        n.isRead = true;
+        _firebase.saveNotification(n);
+      }
+    }
+    notifyListeners();
+  }
+
+  /// Supprime définitivement une notification (mémoire + Firestore)
+  Future<void> deleteNotification(String id) async {
+    _notifications.removeWhere((n) => n.id == id);
+    notifyListeners();
+    await _firebase.deleteNotification(id);
+  }
+
   void clearReadNotifications() {
+    final ids = _notifications.where((n) => n.isRead).map((n) => n.id).toList();
     _notifications.removeWhere((n) => n.isRead);
     notifyListeners();
+    _firebase.deleteNotifications(ids);
+  }
+
+  void clearReadNotificationsForRole(UserRole role) {
+    final ids = _notifications
+        .where((n) => n.isRead && (n.targetRoles.isEmpty || n.targetRoles.contains(role)))
+        .map((n) => n.id)
+        .toList();
+    _notifications.removeWhere(
+      (n) => n.isRead && (n.targetRoles.isEmpty || n.targetRoles.contains(role)),
+    );
+    notifyListeners();
+    _firebase.deleteNotifications(ids);
   }
 
   // ==========================================
@@ -603,6 +795,7 @@ class VeloSfDataService extends ChangeNotifier {
     if (stIndex != -1) {
       _firebase.saveStation(_stations[stIndex]);
     }
+    _firebase.saveLocation(location);
     _firebase.saveMovement(mov);
 
     addNotification(
@@ -610,6 +803,7 @@ class VeloSfDataService extends ChangeNotifier {
       message: 'Vélo $veloSerialNumber déverrouillé par la carte $userIdentifier.',
       type: NotificationType.info,
       routeTarget: '/rental',
+      targetRoles: const [UserRole.subscriber, UserRole.admin],
     );
 
     notifyListeners();
@@ -720,6 +914,7 @@ class VeloSfDataService extends ChangeNotifier {
     if (stIndex != -1) {
       _firebase.saveStation(_stations[stIndex]);
     }
+    _firebase.saveLocation(location);
     _firebase.saveMovement(mov);
 
     addNotification(
@@ -727,6 +922,7 @@ class VeloSfDataService extends ChangeNotifier {
       message: 'Vélo $veloSerialNumber déverrouillé par $prenom $nom ($carteNum).',
       type: NotificationType.info,
       routeTarget: '/rental',
+      targetRoles: const [UserRole.occasional, UserRole.admin],
     );
 
     notifyListeners();
@@ -803,7 +999,22 @@ class VeloSfDataService extends ChangeNotifier {
     );
     _movements.insert(0, mov);
     _firebase.saveStation(station);
+    _firebase.saveLocation(location);
+    if (bikeIndex != -1 && !_bikes[bikeIndex].id.startsWith('SYN-')) {
+      _firebase.saveBike(_bikes[bikeIndex]);
+    }
     _firebase.saveMovement(mov);
+
+    addNotification(
+      title: 'Vélo restitué (${location.veloSerialNumber})',
+      message: 'Location terminée à la station ${station.name}.',
+      type: NotificationType.success,
+      routeTarget: '/rental',
+      targetRoles: [
+        location.userType == 'Occasionnel' ? UserRole.occasional : UserRole.subscriber,
+        UserRole.admin,
+      ],
+    );
 
     notifyListeners();
     return true;
@@ -852,6 +1063,13 @@ class VeloSfDataService extends ChangeNotifier {
     );
     _movements.insert(0, mov);
     _firebase.saveMovement(mov);
+    addNotification(
+      title: 'Restitution & Caution remboursée ($bikeSerialNumber)',
+      message: 'Vélo $bikeSerialNumber restitué (Carte #$cardId). Caution de 50 DT débloquée.',
+      type: NotificationType.success,
+      routeTarget: '/return',
+      targetRoles: const [UserRole.occasional, UserRole.admin],
+    );
     notifyListeners();
   }
 
@@ -901,6 +1119,13 @@ class VeloSfDataService extends ChangeNotifier {
         durationMinutes: 0,
       ),
     );
+    addNotification(
+      title: 'Échange vélo défectueux ($defectiveBikeSerial → $replacementBikeSerial)',
+      message: 'Panne signalée ($diagnostic). Vélo de remplacement $replacementBikeSerial déverrouillé.',
+      type: NotificationType.warning,
+      routeTarget: '/return',
+      targetRoles: const [UserRole.subscriber, UserRole.occasional, UserRole.technician, UserRole.admin],
+    );
     notifyListeners();
   }
 
@@ -930,6 +1155,13 @@ class VeloSfDataService extends ChangeNotifier {
     if (bIndex != -1) {
       _bikes[bIndex].status = BikeStatus.enPanne;
     }
+    addNotification(
+      title: 'Nouvelle réclamation ($severity)',
+      message: 'Vélo $bikeId signalé en panne par $technicianName : $diagnostic',
+      type: severity == 'Critique' ? NotificationType.urgent : NotificationType.warning,
+      routeTarget: '/maintenance',
+      targetRoles: const [UserRole.admin, UserRole.technician],
+    );
     notifyListeners();
   }
 
@@ -954,6 +1186,13 @@ class VeloSfDataService extends ChangeNotifier {
       );
       _repairs.insert(0, repair);
       _firebase.saveRepair(repair);
+      addNotification(
+        title: 'Réparation planifiée (${repair.bikeId})',
+        message: 'Assignée à $technicianName — $workshop.',
+        type: NotificationType.info,
+        routeTarget: '/maintenance',
+        targetRoles: const [UserRole.technician, UserRole.admin],
+      );
       notifyListeners();
     }
   }
@@ -993,6 +1232,13 @@ class VeloSfDataService extends ChangeNotifier {
       if (sIndex != -1) {
         _stations[sIndex].currentBikes++;
       }
+      addNotification(
+        title: 'Réparation clôturée (${_repairs[rIndex].bikeId})',
+        message: 'Vélo remis en service à la station $returnStationId.',
+        type: NotificationType.success,
+        routeTarget: '/maintenance',
+        targetRoles: const [UserRole.admin, UserRole.technician],
+      );
       notifyListeners();
     }
   }
@@ -1003,6 +1249,13 @@ class VeloSfDataService extends ChangeNotifier {
     if (bIndex != -1) {
       _bikes[bIndex].status = BikeStatus.horsService;
       _bikes[bIndex].decommissionReason = reason;
+      addNotification(
+        title: 'Vélo mis hors service ($bikeId)',
+        message: 'Motif : $reason.',
+        type: NotificationType.warning,
+        routeTarget: '/maintenance',
+        targetRoles: const [UserRole.admin],
+      );
       notifyListeners();
     }
   }
@@ -1018,7 +1271,7 @@ class VeloSfDataService extends ChangeNotifier {
     required double distanceKm,
     required int estimatedMinutes,
   }) {
-    _routes.add(RouteModel(
+    final route = RouteModel(
       id: 'RT-${DateTime.now().millisecondsSinceEpoch.toString().substring(8)}',
       name: name,
       sourceStationId: sourceStationId,
@@ -1026,12 +1279,15 @@ class VeloSfDataService extends ChangeNotifier {
       truckId: truckId,
       distanceKm: distanceKm,
       estimatedMinutes: estimatedMinutes,
-    ));
+    );
+    _routes.add(route);
+    _firebase.saveRoute(route);
     notifyListeners();
   }
 
   void deleteRoute(String routeId) {
     _routes.removeWhere((r) => r.id == routeId);
+    _firebase.deleteRoute(routeId);
     notifyListeners();
   }
 
@@ -1053,6 +1309,13 @@ class VeloSfDataService extends ChangeNotifier {
     );
     _missions.insert(0, mission);
     _firebase.saveMission(mission);
+    addNotification(
+      title: 'Nouvel ordre de mission (${mission.id})',
+      message: '$type — Technicien : $technicianName (Camion $truckId).',
+      type: NotificationType.info,
+      routeTarget: '/routes',
+      targetRoles: const [UserRole.technician, UserRole.admin],
+    );
     notifyListeners();
   }
 
@@ -1088,6 +1351,13 @@ class VeloSfDataService extends ChangeNotifier {
       }
 
       mission.status = MissionStatus.terminee;
+      addNotification(
+        title: 'Mission terminée (${mission.id})',
+        message: '${mission.bikesMoved} vélo(s) transféré(s) par ${mission.technicianName}.',
+        type: NotificationType.success,
+        routeTarget: '/routes',
+        targetRoles: const [UserRole.admin, UserRole.technician],
+      );
       notifyListeners();
     }
   }
@@ -1116,6 +1386,13 @@ class VeloSfDataService extends ChangeNotifier {
     );
     _subscriptions.insert(0, sub);
     _firebase.saveSubscription(sub);
+    addNotification(
+      title: 'Nouvelle demande d\'abonnement',
+      message: '$fullName ($formula) en attente de validation.',
+      type: NotificationType.info,
+      routeTarget: '/subscriptions',
+      targetRoles: const [UserRole.admin, UserRole.subscriber],
+    );
     notifyListeners();
   }
 
@@ -1127,8 +1404,22 @@ class VeloSfDataService extends ChangeNotifier {
         _subscriptions[subIndex].status = SubscriptionStatus.acceptee;
         final cardNum = 'VS-2026-${(1000 + _subscriptions.length).toString()}';
         _subscriptions[subIndex].generatedCardNumber = cardNum;
+        addNotification(
+          title: 'Abonnement approuvé ($cardNum)',
+          message: 'La demande de ${_subscriptions[subIndex].fullName} a été acceptée.',
+          type: NotificationType.success,
+          routeTarget: '/subscriptions',
+          targetRoles: const [UserRole.subscriber, UserRole.admin],
+        );
       } else {
         _subscriptions[subIndex].status = SubscriptionStatus.refusee;
+        addNotification(
+          title: 'Demande d\'abonnement refusée',
+          message: 'La demande de ${_subscriptions[subIndex].fullName} n\'a pas été retenue.',
+          type: NotificationType.warning,
+          routeTarget: '/subscriptions',
+          targetRoles: const [UserRole.subscriber, UserRole.admin],
+        );
       }
       _firebase.saveSubscription(_subscriptions[subIndex]);
       notifyListeners();
@@ -1167,6 +1458,7 @@ class VeloSfDataService extends ChangeNotifier {
       message: '${station.name} ($capacity places) ajoutée au réseau.',
       type: NotificationType.success,
       routeTarget: '/stations',
+      targetRoles: const [UserRole.admin, UserRole.technician],
     );
     notifyListeners();
   }

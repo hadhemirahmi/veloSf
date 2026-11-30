@@ -24,9 +24,9 @@ class _RentalScreenState extends State<RentalScreen> with SingleTickerProviderSt
   void initState() {
     super.initState();
     _tabController = TabController(
-      length: 3,
+      length: 4,
       vsync: this,
-      initialIndex: widget.initialTabIndex.clamp(0, 2),
+      initialIndex: widget.initialTabIndex.clamp(0, 3),
     );
   }
 
@@ -68,6 +68,10 @@ class _RentalScreenState extends State<RentalScreen> with SingleTickerProviderSt
                   icon: const Icon(Icons.near_me_outlined),
                   text: LocalizationService.instance.tr('rentalDepositTab'),
                 ),
+                Tab(
+                  icon: const Icon(Icons.history),
+                  text: context.watch<LocalizationService>().tr('rentalHistoryTab'),
+                ),
               ],
             ),
           ),
@@ -78,6 +82,7 @@ class _RentalScreenState extends State<RentalScreen> with SingleTickerProviderSt
                 _AbonneRentalTab(),
                 _OccasionnelRentalTab(),
                 _DepotVeloTab(),
+                _HistoriqueLocationsTab(),
               ],
             ),
           ),
@@ -205,14 +210,11 @@ class _AbonneRentalTabState extends State<_AbonneRentalTab> {
   @override
   Widget build(BuildContext context) {
     final data = context.watch<VeloSfDataService>();
+    final tr = context.watch<LocalizationService>().tr;
     final safeStationId = data.stations.any((s) => s.id == _selectedStationId)
         ? _selectedStationId
         : (data.stations.isNotEmpty ? data.stations.first.id : null);
-    final availableBikes = data.bikes.where((b) {
-      return safeStationId != null &&
-          b.stationId == safeStationId &&
-          b.status == BikeStatus.disponible;
-    }).toList();
+    final availableBikes = data.getAvailableBikesForStation(safeStationId);
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
@@ -223,8 +225,8 @@ class _AbonneRentalTabState extends State<_AbonneRentalTab> {
           children: [
             // Header card
             _buildInfoCard(
-              title: "US 7 : Location Vélo pour Abonné",
-              subtitle: "Authentification par carte d'adhésion et déverrouillage instantané.",
+              title: tr('rentalAbonneTitle'),
+              subtitle: tr('rentalAbonneSub'),
               icon: Icons.lock_open_rounded,
               color: AppTheme.primaryBlue,
             ),
@@ -277,18 +279,18 @@ class _AbonneRentalTabState extends State<_AbonneRentalTab> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      "Identifiants de l'Abonné",
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                    Text(
+                      tr('subscriberIds'),
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                     ),
                     const SizedBox(height: 12),
                     TextFormField(
                       controller: _carteController,
-                      decoration: const InputDecoration(
-                        labelText: "Numéro de carte d'adhésion *",
-                        prefixIcon: Icon(Icons.credit_card),
+                      decoration: InputDecoration(
+                        labelText: tr('cardNumber'),
+                        prefixIcon: const Icon(Icons.credit_card),
                         hintText: "ex: VS-2026-0481",
-                        border: OutlineInputBorder(),
+                        border: const OutlineInputBorder(),
                       ),
                       validator: Validators.validateCardNumber,
                     ),
@@ -297,11 +299,11 @@ class _AbonneRentalTabState extends State<_AbonneRentalTab> {
                       controller: _pinController,
                       obscureText: true,
                       keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                        labelText: "Code PIN secret (4 chiffres) *",
-                        prefixIcon: Icon(Icons.password),
+                      decoration: InputDecoration(
+                        labelText: tr('pinCode'),
+                        prefixIcon: const Icon(Icons.password),
                         hintText: "••••",
-                        border: OutlineInputBorder(),
+                        border: const OutlineInputBorder(),
                       ),
                       validator: Validators.validatePin,
                     ),
@@ -309,11 +311,11 @@ class _AbonneRentalTabState extends State<_AbonneRentalTab> {
                     TextFormField(
                       controller: _durationController,
                       keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                        labelText: "Durée estimée (en heures) *",
-                        prefixIcon: Icon(Icons.timer_outlined),
-                        suffixText: "heures",
-                        border: OutlineInputBorder(),
+                      decoration: InputDecoration(
+                        labelText: tr('estimatedDuration'),
+                        prefixIcon: const Icon(Icons.timer_outlined),
+                        suffixText: tr('hoursUnit'),
+                        border: const OutlineInputBorder(),
                       ),
                       validator: Validators.validateRentalDuration,
                     ),
@@ -321,18 +323,18 @@ class _AbonneRentalTabState extends State<_AbonneRentalTab> {
                     const Divider(),
                     const SizedBox(height: 8),
 
-                    const Text(
-                      "Choix de la Station & du Vélo",
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                    Text(
+                      tr('stationBikeChoice'),
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
                       isExpanded: true,
                       value: safeStationId,
-                      decoration: const InputDecoration(
-                        labelText: "Station de départ *",
-                        prefixIcon: Icon(Icons.storefront_outlined),
-                        border: OutlineInputBorder(),
+                      decoration: InputDecoration(
+                        labelText: tr('departStation'),
+                        prefixIcon: const Icon(Icons.storefront_outlined),
+                        border: const OutlineInputBorder(),
                       ),
                       items: data.stations.map((s) {
                         return DropdownMenuItem<String>(
@@ -353,7 +355,7 @@ class _AbonneRentalTabState extends State<_AbonneRentalTab> {
                     const SizedBox(height: 16),
 
                     Text(
-                      "Vélos disponibles à cette station (${availableBikes.length}) :",
+                      "${tr('availableBikesAtStation')} (${availableBikes.length}) :",
                       style: const TextStyle(fontWeight: FontWeight.w600),
                     ),
                     const SizedBox(height: 8),
@@ -365,14 +367,14 @@ class _AbonneRentalTabState extends State<_AbonneRentalTab> {
                           borderRadius: BorderRadius.circular(8),
                           border: Border.all(color: Colors.amber.shade300),
                         ),
-                        child: const Row(
+                        child: Row(
                           children: [
-                            Icon(Icons.info_outline, color: Colors.amber),
-                            SizedBox(width: 8),
+                            const Icon(Icons.info_outline, color: Colors.amber),
+                            const SizedBox(width: 8),
                             Expanded(
                               child: Text(
-                                "Aucun vélo disponible actuellement à cette station. Choisissez une autre station.",
-                                style: TextStyle(fontSize: 12, color: Colors.black87),
+                                tr('noBikeAvailable'),
+                                style: const TextStyle(fontSize: 12, color: Colors.black87),
                               ),
                             ),
                           ],
@@ -420,9 +422,9 @@ class _AbonneRentalTabState extends State<_AbonneRentalTab> {
                           ),
                         ),
                         icon: const Icon(Icons.lock_open),
-                        label: const Text(
-                          "Déverrouiller et Louer ce Vélo",
-                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                        label: Text(
+                          tr('unlockAndRent'),
+                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
                         ),
                         onPressed: _handleRental,
                       ),
@@ -435,14 +437,42 @@ class _AbonneRentalTabState extends State<_AbonneRentalTab> {
             if (_isUnlocked && _activeLocation != null) ...[
               const SizedBox(height: 16),
               _buildSuccessBadge(
-                title: "Location Active Confirmée",
+                title: _activeLocation!.isEnCours
+                    ? "Location Active Confirmée"
+                    : "Location Terminée (Vélo restitué)",
                 details: [
                   "Vélo : ${_activeLocation!.veloSerialNumber}",
                   "Station : ${data.stations.where((s) => s.id == _activeLocation!.stationDepartId).map((s) => s.name).firstOrNull ?? _activeLocation!.stationDepartId}",
                   "Heure de début : ${_formatTime(_activeLocation!.dateHeureDebut)}",
-                  "Statut : EN COURS (Frais inclus dans l'abonnement annuel)",
+                  if (_activeLocation!.dateHeureFin != null)
+                    "Heure de fin : ${_formatTime(_activeLocation!.dateHeureFin!)}",
+                  _activeLocation!.isEnCours
+                      ? "Statut : EN COURS (Frais inclus dans l'abonnement annuel)"
+                      : "Statut : TERMINÉE",
                 ],
               ),
+              if (_activeLocation!.isEnCours) ...[
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  height: 46,
+                  child: ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppTheme.successGreen,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    icon: const Icon(Icons.assignment_return_outlined),
+                    label: Text(
+                      tr('returnBikeBtn'),
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    onPressed: () => _showReturnBikeDialog(context, _activeLocation!, data),
+                  ),
+                ),
+              ],
             ],
           ],
         ),
@@ -573,9 +603,11 @@ class _OccasionnelRentalTabState extends State<_OccasionnelRentalTab> {
   @override
   Widget build(BuildContext context) {
     final data = context.watch<VeloSfDataService>();
-    final availableBikes = data.bikes.where((b) {
-      return b.stationId == _stationDepartId && b.status == BikeStatus.disponible;
-    }).toList();
+    final tr = context.watch<LocalizationService>().tr;
+    final safeStationDepart = data.stations.any((s) => s.id == _stationDepartId)
+        ? _stationDepartId
+        : (data.stations.isNotEmpty ? data.stations.first.id : null);
+    final availableBikes = data.getAvailableBikesForStation(safeStationDepart);
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
@@ -585,8 +617,8 @@ class _OccasionnelRentalTabState extends State<_OccasionnelRentalTab> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _buildInfoCard(
-              title: "US 8, 9 & 10 : Pass Usager Occasionnel",
-              subtitle: "Formulaire d'identité, calcul automatique des frais (4 DT/h) + caution (50 DT), attribution de carte CDD et déverrouillage.",
+              title: tr('rentalOccTitle'),
+              subtitle: tr('rentalOccSub'),
               icon: Icons.credit_score_outlined,
               color: AppTheme.royalBlue,
             ),
@@ -685,9 +717,7 @@ class _OccasionnelRentalTabState extends State<_OccasionnelRentalTab> {
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
                       isExpanded: true,
-                      value: data.stations.any((s) => s.id == _stationDepartId)
-                          ? _stationDepartId
-                          : (data.stations.isNotEmpty ? data.stations.first.id : null),
+                      value: safeStationDepart,
                       decoration: const InputDecoration(
                         labelText: "Station de départ *",
                         prefixIcon: Icon(Icons.flight_takeoff),
@@ -877,14 +907,38 @@ class _OccasionnelRentalTabState extends State<_OccasionnelRentalTab> {
             if (_completedRental != null) ...[
               const SizedBox(height: 16),
               _buildSuccessBadge(
-                title: "Location Occasionnelle Activée avec Succès",
+                title: _completedRental!.isEnCours
+                    ? "Location Occasionnelle Activée avec Succès"
+                    : "Location Occasionnelle Terminée (Vélo restitué)",
                 details: [
                   "Carte Courte Durée : ${_completedRental!.carteCourteDuree ?? 'Attribuée'}",
-                  "Vélo : ${_completedRental!.veloSerialNumber} (Borne déverrouillée)",
+                  "Vélo : ${_completedRental!.veloSerialNumber} (${_completedRental!.isEnCours ? 'Borne déverrouillée' : 'Restitué'})",
                   "Frais réglés : ${_completedRental!.fraisExploitation.toStringAsFixed(1)} DT",
-                  "Garantie bloquée : ${_completedRental!.garantie.toStringAsFixed(1)} DT (Remboursée à la restitution - US 12)",
+                  "Garantie : ${_completedRental!.garantie.toStringAsFixed(1)} DT (${_completedRental!.isEnCours ? 'Remboursée à la restitution - US 12' : 'Remboursée'})",
                 ],
               ),
+              if (_completedRental!.isEnCours) ...[
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  height: 46,
+                  child: ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppTheme.successGreen,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    icon: const Icon(Icons.assignment_return_outlined),
+                    label: Text(
+                      tr('returnBikeBtn'),
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    onPressed: () => _showReturnBikeDialog(context, _completedRental!, data),
+                  ),
+                ),
+              ],
             ],
           ],
         ),
@@ -1322,4 +1376,399 @@ Widget _buildSuccessBadge({
 
 String _formatTime(DateTime dt) {
   return "${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}";
+}
+
+String _formatDateTime(DateTime dt) {
+  final day = dt.day.toString().padLeft(2, '0');
+  final month = dt.month.toString().padLeft(2, '0');
+  return "$day/$month/${dt.year} ${_formatTime(dt)}";
+}
+
+/// Boîte de dialogue partagée pour rendre un vélo et clôturer une location en cours.
+Future<void> _showReturnBikeDialog(
+  BuildContext context,
+  LocationModel location,
+  VeloSfDataService data,
+) async {
+  final tr = LocalizationService.instance.tr;
+  final availableStations = data.stations.where((s) => s.hasAvailableSlot).toList();
+  if (availableStations.isEmpty) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        backgroundColor: Colors.red,
+        content: Text(tr('noFreeDockError')),
+      ),
+    );
+    return;
+  }
+
+  String selectedStationId = availableStations.any((s) => s.id == location.stationDepartId)
+      ? location.stationDepartId
+      : availableStations.first.id;
+
+  await showDialog<void>(
+    context: context,
+    builder: (ctx) {
+      return StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          return AlertDialog(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            title: Row(
+              children: [
+                const Icon(Icons.assignment_return_outlined, color: AppTheme.successGreen),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    tr('returnDialogTitle'),
+                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ],
+            ),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  "${location.veloSerialNumber} (${location.userType})",
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: selectedStationId,
+                  isExpanded: true,
+                  decoration: InputDecoration(
+                    labelText: tr('arrivalStation'),
+                    prefixIcon: const Icon(Icons.ev_station),
+                    border: const OutlineInputBorder(),
+                  ),
+                  items: availableStations.map((s) {
+                    return DropdownMenuItem(
+                      value: s.id,
+                      child: Text(
+                        "${s.name} (${s.availableSlots} ${tr('freeSlots')})",
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    );
+                  }).toList(),
+                  onChanged: (val) {
+                    if (val != null) {
+                      setDialogState(() => selectedStationId = val);
+                    }
+                  },
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text(tr('cancel')),
+              ),
+              ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppTheme.successGreen,
+                  foregroundColor: Colors.white,
+                ),
+                icon: const Icon(Icons.check),
+                label: Text(tr('confirmReturnBtn')),
+                onPressed: () async {
+                  final ok = await data.deposerVeloAbonne(
+                    locationId: location.id,
+                    stationArriveeId: selectedStationId,
+                  );
+                  if (ctx.mounted) Navigator.pop(ctx);
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        backgroundColor: ok ? AppTheme.successGreen : Colors.red,
+                        content: Text(
+                          ok ? tr('bikeReturnedSuccess') : tr('bikeReturnedError'),
+                        ),
+                      ),
+                    );
+                  }
+                },
+              ),
+            ],
+          );
+        },
+      );
+    },
+  );
+}
+
+// ============================================================================
+// TAB 4 : HISTORIQUE DES LOCATIONS & RESTITUTION DIRECTE
+// ============================================================================
+class _HistoriqueLocationsTab extends StatefulWidget {
+  const _HistoriqueLocationsTab();
+
+  @override
+  State<_HistoriqueLocationsTab> createState() => _HistoriqueLocationsTabState();
+}
+
+class _HistoriqueLocationsTabState extends State<_HistoriqueLocationsTab> {
+  String _filter = 'Toutes'; // 'Toutes', 'En cours', 'Terminées'
+
+  @override
+  Widget build(BuildContext context) {
+    final data = context.watch<VeloSfDataService>();
+    final tr = context.watch<LocalizationService>().tr;
+    final allLocations = data.locations;
+    final enCoursCount = allLocations.where((l) => l.isEnCours).length;
+    final termineesCount = allLocations.where((l) => l.statut == LocationStatus.terminee).length;
+
+    final filtered = allLocations.where((l) {
+      if (_filter == 'En cours') return l.isEnCours;
+      if (_filter == 'Terminées') return l.statut == LocationStatus.terminee;
+      return true;
+    }).toList();
+
+    String stationName(String? id) {
+      if (id == null || id.isEmpty) return '—';
+      return data.stations.where((s) => s.id == id).map((s) => s.name).firstOrNull ?? id;
+    }
+
+    final filterLabels = {
+      'Toutes': tr('filterAll'),
+      'En cours': tr('filterOngoing'),
+      'Terminées': tr('filterCompleted'),
+    };
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _buildInfoCard(
+            title: tr('historyTitle'),
+            subtitle: tr('historySub'),
+            icon: Icons.history,
+            color: AppTheme.primaryBlue,
+          ),
+          const SizedBox(height: 16),
+
+          // Résumé rapide
+          Row(
+            children: [
+              Expanded(
+                child: _buildStatChip(
+                  label: tr('ongoing'),
+                  count: enCoursCount,
+                  color: AppTheme.accentOrange,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _buildStatChip(
+                  label: tr('completed'),
+                  count: termineesCount,
+                  color: AppTheme.successGreen,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _buildStatChip(
+                  label: tr('totalLabel'),
+                  count: allLocations.length,
+                  color: AppTheme.primaryBlue,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+
+          // Filtres
+          Wrap(
+            spacing: 8,
+            children: ['Toutes', 'En cours', 'Terminées'].map((f) {
+              final selected = _filter == f;
+              return ChoiceChip(
+                label: Text(filterLabels[f] ?? f),
+                selected: selected,
+                selectedColor: AppTheme.primaryBlue,
+                labelStyle: TextStyle(
+                  color: selected ? Colors.white : Colors.black87,
+                  fontWeight: selected ? FontWeight.bold : FontWeight.normal,
+                ),
+                onSelected: (_) => setState(() => _filter = f),
+              );
+            }).toList(),
+          ),
+          const SizedBox(height: 16),
+
+          if (filtered.isEmpty)
+            Container(
+              padding: const EdgeInsets.all(24),
+              decoration: BoxDecoration(
+                color: Colors.grey.shade100,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Colors.grey.shade300),
+              ),
+              child: Column(
+                children: [
+                  const Icon(Icons.directions_bike_outlined, size: 42, color: Colors.grey),
+                  const SizedBox(height: 10),
+                  Text(
+                    tr('noRentalsFound'),
+                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    tr('noRentalsHint'),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 12.5, color: Colors.black54),
+                  ),
+                ],
+              ),
+            )
+          else
+            ...filtered.map((loc) {
+              final isOngoing = loc.isEnCours;
+              final durationMinutes = loc.dateHeureFin != null
+                  ? loc.dateHeureFin!.difference(loc.dateHeureDebut).inMinutes
+                  : DateTime.now().difference(loc.dateHeureDebut).inMinutes;
+
+              return Card(
+                margin: const EdgeInsets.only(bottom: 12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  side: BorderSide(
+                    color: isOngoing ? AppTheme.accentOrange.withValues(alpha: 0.6) : Colors.grey.shade300,
+                    width: isOngoing ? 1.5 : 1,
+                  ),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          CircleAvatar(
+                            backgroundColor: isOngoing ? AppTheme.accentOrange : AppTheme.successGreen,
+                            radius: 18,
+                            child: Icon(
+                              isOngoing ? Icons.pedal_bike : Icons.check_circle_outline,
+                              color: Colors.white,
+                              size: 20,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  "Vélo ${loc.veloSerialNumber} • ${loc.userType}",
+                                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                                ),
+                                Text(
+                                  "ID : ${loc.id} | Usager : ${loc.userIdentifier}",
+                                  style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: isOngoing
+                                  ? AppTheme.accentOrange.withValues(alpha: 0.15)
+                                  : Colors.green.shade50,
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Text(
+                              isOngoing ? tr('statusOngoing') : tr('statusCompleted'),
+                              style: TextStyle(
+                                color: isOngoing ? AppTheme.accentOrange : AppTheme.successGreen,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const Divider(height: 18),
+                      Text(
+                        "${tr('departLabel')} : ${stationName(loc.stationDepartId)}",
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                      if (loc.stationArriveeId != null)
+                        Text(
+                          "${tr('arrivalLabel')} : ${stationName(loc.stationArriveeId)}",
+                          style: const TextStyle(fontSize: 13),
+                        ),
+                      const SizedBox(height: 4),
+                      Text(
+                        "${tr('startLabel')} : ${_formatDateTime(loc.dateHeureDebut)}"
+                        "${loc.dateHeureFin != null ? '  |  ${tr('endLabel')} : ${_formatDateTime(loc.dateHeureFin!)}' : ''}",
+                        style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+                      ),
+                      Text(
+                        "${tr('durationLabel')} : ${durationMinutes < 1 ? '< 1 min' : '$durationMinutes min'}"
+                        "${loc.montantTotal > 0 ? '  |  ${loc.montantTotal.toStringAsFixed(1)} DT' : '  |  ${tr('subIncluded')}'}",
+                        style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+                      ),
+                      if (isOngoing) ...[
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          width: double.infinity,
+                          child: ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppTheme.successGreen,
+                              foregroundColor: Colors.white,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                            ),
+                            icon: const Icon(Icons.assignment_return_outlined, size: 18),
+                            label: Text(
+                              tr('returnBikeBtn'),
+                              style: const TextStyle(fontWeight: FontWeight.bold),
+                            ),
+                            onPressed: () => _showReturnBikeDialog(context, loc, data),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              );
+            }),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStatChip({
+    required String label,
+    required int count,
+    required Color color,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: color.withValues(alpha: 0.3)),
+      ),
+      child: Column(
+        children: [
+          Text(
+            count.toString(),
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w900,
+              color: color,
+            ),
+          ),
+          Text(
+            label,
+            style: TextStyle(fontSize: 11.5, color: color, fontWeight: FontWeight.w600),
+          ),
+        ],
+      ),
+    );
+  }
 }
