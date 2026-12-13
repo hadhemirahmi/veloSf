@@ -44,7 +44,6 @@ class _ConsultationStationsScreenState
     final data = context.watch<VeloSfDataService>();
     final role = context.watch<AuthService>().activeUserRole;
     final isAdmin = role == UserRole.admin;
-    final isTech = role == UserRole.technician;
     final isClient = role == UserRole.subscriber || role == UserRole.occasional;
     final tr = context.watch<LocalizationService>().tr;
 

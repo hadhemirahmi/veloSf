@@ -125,7 +125,7 @@ class AppTranslations {
       'requestApproved': 'Acceptée (Carte générée)',
       'requestRejected': 'Refusée',
       'requestsManagement': 'Gestion des Demandes d’Inscription',
-      'acceptAndGenerateCard': 'Accepter & Délivrer Carte d’adhésion',
+      'acceptAndGenerateCard': 'Accepter & Attribuer Carte / Rôle',
       'rejectRequest': 'Refuser la demande',
       'cardGeneratedNotice': 'Carte d’adhésion générée avec succès : ',
       
@@ -470,7 +470,7 @@ class AppTranslations {
       'requestApproved': 'مقبول (تم إنشاء البطاقة)',
       'requestRejected': 'مرفوض',
       'requestsManagement': 'إدارة طلبات الانخراط',
-      'acceptAndGenerateCard': 'قبول وإصدار بطاقة الانخراط',
+      'acceptAndGenerateCard': 'قبول وإصدار البطاقة وتحديث الدور',
       'rejectRequest': 'رفض الطلب',
       'cardGeneratedNotice': 'تم إصدار بطاقة الانخراط بنجاح: ',
       
@@ -815,7 +815,7 @@ class AppTranslations {
       'requestApproved': 'Approved (Card Generated)',
       'requestRejected': 'Rejected',
       'requestsManagement': 'Subscription Applications Management',
-      'acceptAndGenerateCard': 'Approve & Issue Membership Card',
+      'acceptAndGenerateCard': 'Approve & Assign Card / Role',
       'rejectRequest': 'Reject Application',
       'cardGeneratedNotice': 'Membership card successfully issued: ',
       

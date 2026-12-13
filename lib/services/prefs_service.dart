@@ -35,7 +35,7 @@ class PrefsService {
   }
 
   // --- Rôle Actif ---
-  String getUserRole({String defaultValue = 'admin'}) {
+  String getUserRole({String defaultValue = 'subscriber'}) {
     return _prefs?.getString(keyUserRole) ?? defaultValue;
   }
 

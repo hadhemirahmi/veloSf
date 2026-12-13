@@ -13,6 +13,9 @@ class FournisseurModel {
     required this.email,
   });
 
+  /// Alias conforme au diagramme de classes (Fournisseur.idFournisseur)
+  String get idFournisseur => id;
+
   factory FournisseurModel.fromMap(Map<String, dynamic> data, String documentId) {
     return FournisseurModel(
       id: documentId,
@@ -25,6 +28,7 @@ class FournisseurModel {
 
   Map<String, dynamic> toMap() {
     return {
+      'idFournisseur': id,
       'nom': nom,
       'adresse': adresse,
       'telephone': telephone,

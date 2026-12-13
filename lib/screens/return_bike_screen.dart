@@ -97,13 +97,17 @@ class _ReturnBikeScreenState extends State<ReturnBikeScreen>
   }
 
   Widget _buildOccasionalReturnTab(BuildContext context, String Function(String) tr, VeloSfDataService data) {
-    final safeStation = data.stations.any((s) => s.id == _selectedStationForOccasional)
+    final seenStations = <String>{};
+    final uniqueStations = data.stations.where((s) => seenStations.add(s.id)).toList();
+    final safeStation = uniqueStations.any((s) => s.id == _selectedStationForOccasional)
         ? _selectedStationForOccasional
-        : (data.stations.isNotEmpty ? data.stations.first.id : null);
+        : (uniqueStations.isNotEmpty ? uniqueStations.first.id : null);
 
-    final safeBike = data.bikes.any((b) => b.serialNumber == _selectedBikeForOccasional)
+    final seenOcc = <String>{};
+    final uniqueBikesOcc = data.bikes.where((b) => seenOcc.add(b.serialNumber)).toList();
+    final safeBike = uniqueBikesOcc.any((b) => b.serialNumber == _selectedBikeForOccasional)
         ? _selectedBikeForOccasional
-        : (data.bikes.isNotEmpty ? data.bikes.first.serialNumber : null);
+        : (uniqueBikesOcc.isNotEmpty ? uniqueBikesOcc.first.serialNumber : null);
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(20),
@@ -151,9 +155,15 @@ class _ReturnBikeScreenState extends State<ReturnBikeScreen>
                   const SizedBox(height: 8),
                   DropdownButtonFormField<String>(
                     isExpanded: true,
-                    key: ValueKey(safeBike),
+                    key: ValueKey('occ-bike-$safeBike'),
                     initialValue: safeBike,
-                    items: data.bikes.map((b) => DropdownMenuItem(value: b.serialNumber, child: Text('${b.serialNumber} (${b.type} - ${b.color})'))).toList(),
+                    items: uniqueBikesOcc
+                        .map((b) => DropdownMenuItem(
+                              key: ValueKey('occ-item-${b.serialNumber}'),
+                              value: b.serialNumber,
+                              child: Text('${b.serialNumber} (${b.type} - ${b.color})'),
+                            ))
+                        .toList(),
                     onChanged: (val) { if (val != null) setState(() => _selectedBikeForOccasional = val); },
                     decoration: const InputDecoration(prefixIcon: Icon(Icons.pedal_bike)),
                   ),
@@ -162,8 +172,15 @@ class _ReturnBikeScreenState extends State<ReturnBikeScreen>
                   const SizedBox(height: 8),
                   DropdownButtonFormField<String>(
                     isExpanded: true,
+                    key: ValueKey('occ-station-$safeStation'),
                     initialValue: safeStation,
-                    items: data.stations.map((s) => DropdownMenuItem(value: s.id, child: Text('${s.name} (${s.currentBikes}/${s.capacity})'))).toList(),
+                    items: uniqueStations
+                        .map((s) => DropdownMenuItem(
+                              key: ValueKey('occ-st-${s.id}'),
+                              value: s.id,
+                              child: Text('${s.name} (${s.currentBikes}/${s.capacity})'),
+                            ))
+                        .toList(),
                     onChanged: (val) { if (val != null) setState(() => _selectedStationForOccasional = val); },
                     decoration: const InputDecoration(prefixIcon: Icon(Icons.location_on)),
                   ),
@@ -242,7 +259,13 @@ class _ReturnBikeScreenState extends State<ReturnBikeScreen>
                     isExpanded: true,
                     key: ValueKey('defective-$safeDefective'),
                     initialValue: safeDefective,
-                    items: uniqueBikes.map((b) => DropdownMenuItem(value: b.serialNumber, child: Text('${b.serialNumber} - ${b.type} (${b.color})'))).toList(),
+                    items: uniqueBikes
+                        .map((b) => DropdownMenuItem(
+                              key: ValueKey('def-item-${b.serialNumber}'),
+                              value: b.serialNumber,
+                              child: Text('${b.serialNumber} - ${b.type} (${b.color})'),
+                            ))
+                        .toList(),
                     onChanged: (val) { if (val != null) setState(() => _selectedDefectiveBike = val); },
                     decoration: const InputDecoration(prefixIcon: Icon(Icons.error_outline)),
                   ),
@@ -257,7 +280,13 @@ class _ReturnBikeScreenState extends State<ReturnBikeScreen>
                     isExpanded: true,
                     key: ValueKey('replacement-$safeReplacement'),
                     initialValue: safeReplacement,
-                    items: availableBikes.map((b) => DropdownMenuItem(value: b.serialNumber, child: Text('${b.serialNumber} (${b.type} - ${b.color})'))).toList(),
+                    items: availableBikes
+                        .map((b) => DropdownMenuItem(
+                              key: ValueKey('rep-item-${b.serialNumber}'),
+                              value: b.serialNumber,
+                              child: Text('${b.serialNumber} (${b.type} - ${b.color})'),
+                            ))
+                        .toList(),
                     onChanged: (val) { if (val != null) setState(() => _selectedReplacementBike = val); },
                     decoration: const InputDecoration(prefixIcon: Icon(Icons.sync)),
                   ),

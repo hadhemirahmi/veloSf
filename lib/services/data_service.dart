@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import '../models/app_models.dart';
+import '../models/utilisateur_model.dart';
 import 'firebase_service.dart';
 import 'prefs_service.dart';
 
@@ -13,7 +14,7 @@ class VeloSfDataService extends ChangeNotifier {
   }
 
   // Active current user role in the session
-  UserRole _currentRole = UserRole.admin;
+  UserRole _currentRole = UserRole.subscriber;
   UserRole get currentRole => _currentRole;
 
   void initFromPrefs() {
@@ -47,6 +48,8 @@ class VeloSfDataService extends ChangeNotifier {
   final List<UsagerOccasionnelModel> _usagersOccasionnels = [];
   final List<PaiementModel> _paiements = [];
   final List<CarteModel> _cartes = [];
+  final List<TypeVeloModel> _bikeTypes = [];
+  final List<TechnicienModel> _technicians = [];
   final List<AppNotificationModel> _notifications = [];
 
   List<StationModel> get stations => List.unmodifiable(_stations);
@@ -62,6 +65,8 @@ class VeloSfDataService extends ChangeNotifier {
   List<UsagerOccasionnelModel> get usagersOccasionnels => List.unmodifiable(_usagersOccasionnels);
   List<PaiementModel> get paiements => List.unmodifiable(_paiements);
   List<CarteModel> get cartes => List.unmodifiable(_cartes);
+  List<TypeVeloModel> get bikeTypes => List.unmodifiable(_bikeTypes);
+  List<TechnicienModel> get technicians => List.unmodifiable(_technicians);
   List<AppNotificationModel> get notifications => List.unmodifiable(_notifications);
   int get unreadNotificationsCount => _notifications.where((n) => !n.isRead).length;
 
@@ -446,6 +451,40 @@ class VeloSfDataService extends ChangeNotifier {
 
       _seedNecessaryNotificationsIfEmpty();
 
+      final typesVeloRef = _firebase.typesVeloRef;
+      if (typesVeloRef != null) {
+        final typesSnap = await typesVeloRef.get();
+        if (typesSnap.docs.isNotEmpty) {
+          _bikeTypes
+            ..clear()
+            ..addAll(typesSnap.docs.map((doc) => TypeVeloModel.fromMap(doc.data(), doc.id)));
+        }
+      }
+
+      final techRef = _firebase.techniciensRef;
+      if (techRef != null) {
+        final techSnap = await techRef.get();
+        if (techSnap.docs.isNotEmpty) {
+          _technicians
+            ..clear()
+            ..addAll(techSnap.docs.map((doc) => TechnicienModel.fromMap(doc.data(), doc.id)));
+        }
+      }
+
+      final cartesRef = _firebase.cartesCourteDureeRef;
+      if (cartesRef != null) {
+        final cartesSnap = await cartesRef.get();
+        for (final doc in cartesSnap.docs) {
+          final parsed = CarteModel.fromMap(doc.data(), doc.id);
+          final idx = _cartes.indexWhere((c) => c.numero == parsed.numero);
+          if (idx != -1) {
+            _cartes[idx] = parsed;
+          } else {
+            _cartes.insert(0, parsed);
+          }
+        }
+      }
+
       final movementsRef = _firebase.movementsRef;
       if (movementsRef != null) {
         final movementsSnap = await movementsRef.get();
@@ -553,6 +592,31 @@ class VeloSfDataService extends ChangeNotifier {
     // Les stations, vélos, demandes d'abonnement, itinéraires, missions, réclamations
     // et réparations sont synchronisés directement avec Cloud Firestore via loadFromFirestore()
     // et startFirestoreSync(). Aucune donnée mock inutile dans le frontend.
+
+    // Types de vélos (Diagramme : TypeVélo)
+    _bikeTypes.addAll(TypeVeloModel.defaultTypes);
+
+    // Techniciens (Diagramme : Technicien : idTechnicien, nom, prénom, spécialité)
+    _technicians.addAll([
+      TechnicienModel(
+        idTechnicien: 'TECH-001',
+        nom: 'Karray',
+        prenom: 'Ahmed',
+        specialite: 'Mécanique & Régulation',
+      ),
+      TechnicienModel(
+        idTechnicien: 'TECH-002',
+        nom: 'Trabelsi',
+        prenom: 'Karim',
+        specialite: 'Freinage & Électrique 48V',
+      ),
+      TechnicienModel(
+        idTechnicien: 'TECH-003',
+        nom: 'Gharbi',
+        prenom: 'Sami',
+        specialite: 'Bornes IoT & Atelier',
+      ),
+    ]);
 
     // Camions de régulation du réseau Sfax
     _trucks.addAll([
@@ -762,8 +826,12 @@ class VeloSfDataService extends ChangeNotifier {
       _stations[stIndex].currentBikes--;
     }
 
-    // Mettre à jour l'état du vélo
+    // Mettre à jour l'état du vélo (0..1 Station : vide pendant la location)
     bike.status = BikeStatus.loue;
+    bike.stationId = '';
+    if (!bike.id.startsWith('SYN-')) {
+      _firebase.saveBike(bike);
+    }
 
     final location = LocationModel(
       id: 'LOC-${DateTime.now().millisecondsSinceEpoch.toString().substring(6)}',
@@ -834,17 +902,23 @@ class VeloSfDataService extends ChangeNotifier {
     const double caution = 50.0;
     final double total = frais + caution;
 
-    // Attribution d'une carte courte durée (US 10)
-    final carteNum = 'CDD-2026-${(1000 + _cartes.length).toString()}';
+    // Attribution d'une carte courte durée (US 10 & Diagramme CarteCourteDurée)
+    final locationId = 'LOC-${DateTime.now().millisecondsSinceEpoch.toString().substring(6)}';
+    final carteNum = generateCardNumberForFormula('Pass Courte Durée');
     final carte = CarteModel(
       numero: carteNum,
       type: 'Courte durée',
       dateEmission: DateTime.now(),
       dateExpiration: DateTime.now().add(Duration(hours: dureeHeures + 24)),
+      dureeHeures: dureeHeures,
+      fraisExploitation: frais,
+      montantGarantie: caution,
       etat: 'Active',
       titulaireIdentifiant: pieceIdentite,
+      locationId: locationId,
     );
     _cartes.insert(0, carte);
+    _firebase.saveCarteCourteDuree(carte);
 
     // Enregistrement de l'usager occasionnel (US 8)
     final usager = UsagerOccasionnelModel(
@@ -866,11 +940,14 @@ class VeloSfDataService extends ChangeNotifier {
       _stations[stIndex].currentBikes--;
     }
 
-    // Déverrouillage vélo
+    // Déverrouillage vélo (0..1 Station : vide pendant la location)
     bike.status = BikeStatus.loue;
+    bike.stationId = '';
+    if (!bike.id.startsWith('SYN-')) {
+      _firebase.saveBike(bike);
+    }
 
     // Création de la location
-    final locationId = 'LOC-${DateTime.now().millisecondsSinceEpoch.toString().substring(6)}';
     final location = LocationModel(
       id: locationId,
       dateHeureDebut: DateTime.now(),
@@ -1039,16 +1116,38 @@ class VeloSfDataService extends ChangeNotifier {
     required String targetStationId,
     required String cardId,
   }) {
+    final now = DateTime.now();
     final bikeIndex = _bikes.indexWhere((b) => b.serialNumber == bikeSerialNumber);
     if (bikeIndex != -1) {
       _bikes[bikeIndex].status = BikeStatus.disponible;
       _bikes[bikeIndex].stationId = targetStationId;
+      if (!_bikes[bikeIndex].id.startsWith('SYN-')) {
+        _firebase.saveBike(_bikes[bikeIndex]);
+      }
     }
 
     final stationIndex = _stations.indexWhere((s) => s.id == targetStationId);
     if (stationIndex != -1) {
       _stations[stationIndex].currentBikes++;
       _firebase.saveStation(_stations[stationIndex]);
+    }
+
+    // Clôturer la location correspondante si en cours
+    final locIndex = _locations.indexWhere(
+      (l) => l.isEnCours && (l.veloSerialNumber == bikeSerialNumber || l.carteCourteDuree == cardId),
+    );
+    if (locIndex != -1) {
+      _locations[locIndex].statut = LocationStatus.terminee;
+      _locations[locIndex].dateHeureFin = now;
+      _locations[locIndex].stationArriveeId = targetStationId;
+      _firebase.saveLocation(_locations[locIndex]);
+    }
+
+    // Marquer la CarteCourteDurée comme Restituée
+    final carteIndex = _cartes.indexWhere((c) => c.numero == cardId);
+    if (carteIndex != -1) {
+      _cartes[carteIndex].etat = 'Restituée';
+      _firebase.saveCarteCourteDuree(_cartes[carteIndex]);
     }
 
     final mov = RentalMovementModel(
@@ -1058,7 +1157,7 @@ class VeloSfDataService extends ChangeNotifier {
       userType: 'Occasionnel',
       stationId: targetStationId,
       type: 'Arrivée (Restitution garantie)',
-      timestamp: DateTime.now(),
+      timestamp: now,
       durationMinutes: 30,
     );
     _movements.insert(0, mov);
@@ -1131,16 +1230,25 @@ class VeloSfDataService extends ChangeNotifier {
 
   // --- SPRINT 3 BLOC B: MAINTENANCE & INSPECTION ---
 
-  // US 13: Contrôle journalier & création réclamation
+  // US 13: Contrôle journalier & création réclamation (Diagramme : enregistrée par 1 Technicien)
   void createDailyInspectionComplaint({
     required String bikeId,
+    String technicianId = '',
     required String technicianName,
     required String diagnostic,
     required String severity,
   }) {
+    final resolvedTechId = technicianId.isNotEmpty
+        ? technicianId
+        : (_technicians
+                .where((t) => t.fullName.toLowerCase() == technicianName.trim().toLowerCase())
+                .map((t) => t.idTechnicien)
+                .firstOrNull ??
+            '');
     final complaint = ComplaintModel(
       id: 'REC-${DateTime.now().millisecondsSinceEpoch.toString().substring(8)}',
       bikeId: bikeId,
+      technicianId: resolvedTechId,
       technicianName: technicianName,
       diagnostic: diagnostic,
       severity: severity,
@@ -1154,6 +1262,9 @@ class VeloSfDataService extends ChangeNotifier {
     final bIndex = _bikes.indexWhere((b) => b.id == bikeId);
     if (bIndex != -1) {
       _bikes[bIndex].status = BikeStatus.enPanne;
+      if (!_bikes[bIndex].id.startsWith('SYN-')) {
+        _firebase.saveBike(_bikes[bIndex]);
+      }
     }
     addNotification(
       title: 'Nouvelle réclamation ($severity)',
@@ -1165,46 +1276,78 @@ class VeloSfDataService extends ChangeNotifier {
     notifyListeners();
   }
 
-  // US 15: Planifier une action de réparation
-  void scheduleRepair({
-    required String complaintId,
-    required String technicianName,
-    required DateTime scheduledDate,
-    required String workshop,
-  }) {
-    final cIndex = _complaints.indexWhere((c) => c.id == complaintId);
-    if (cIndex != -1) {
-      _complaints[cIndex].status = ComplaintStatus.planifiee;
-      final repair = RepairModel(
-        id: 'REP-${DateTime.now().millisecondsSinceEpoch.toString().substring(8)}',
-        complaintId: complaintId,
-        bikeId: _complaints[cIndex].bikeId,
-        technicianName: technicianName,
-        scheduledDate: scheduledDate,
-        workshop: workshop,
-        status: RepairStatus.planifiee,
-      );
-      _repairs.insert(0, repair);
-      _firebase.saveRepair(repair);
-      addNotification(
-        title: 'Réparation planifiée (${repair.bikeId})',
-        message: 'Assignée à $technicianName — $workshop.',
-        type: NotificationType.info,
-        routeTarget: '/maintenance',
-        targetRoles: const [UserRole.technician, UserRole.admin],
-      );
-      notifyListeners();
-    }
+  /// Vérifie si une réclamation a déjà donné lieu à une réparation (multiplicité 0..1)
+  bool hasRepairForComplaint(String complaintId) {
+    return _repairs.any((r) => r.complaintId == complaintId);
   }
 
-  // US 16: Récupération du vélo vers l'atelier
+  // US 15: Planifier une action de réparation (Diagramme : 1 Réclamation donne lieu à 0..1 Réparation)
+  bool scheduleRepair({
+    required String complaintId,
+    String technicianId = '',
+    required String technicianName,
+    required DateTime scheduledDate,
+    String description = '',
+    required String workshop,
+  }) {
+    // Multiplicité stricte 1 Réclamation -> 0..1 Réparation
+    if (hasRepairForComplaint(complaintId)) {
+      return false;
+    }
+
+    final cIndex = _complaints.indexWhere((c) => c.id == complaintId);
+    if (cIndex == -1) return false;
+
+    final resolvedTechId = technicianId.isNotEmpty
+        ? technicianId
+        : (_technicians
+                .where((t) => t.fullName.toLowerCase() == technicianName.trim().toLowerCase())
+                .map((t) => t.idTechnicien)
+                .firstOrNull ??
+            '');
+
+    _complaints[cIndex].status = ComplaintStatus.planifiee;
+    _firebase.saveComplaint(_complaints[cIndex]);
+
+    final repair = RepairModel(
+      id: 'REP-${DateTime.now().millisecondsSinceEpoch.toString().substring(8)}',
+      complaintId: complaintId,
+      bikeId: _complaints[cIndex].bikeId,
+      technicianId: resolvedTechId,
+      technicianName: technicianName,
+      scheduledDate: scheduledDate,
+      description: description.trim().isNotEmpty
+          ? description.trim()
+          : _complaints[cIndex].diagnostic,
+      workshop: workshop,
+      status: RepairStatus.planifiee,
+    );
+    _repairs.insert(0, repair);
+    _firebase.saveRepair(repair);
+    addNotification(
+      title: 'Réparation planifiée (${repair.bikeId})',
+      message: 'Assignée à $technicianName — $workshop.',
+      type: NotificationType.info,
+      routeTarget: '/maintenance',
+      targetRoles: const [UserRole.technician, UserRole.admin],
+    );
+    notifyListeners();
+    return true;
+  }
+
+  // US 16: Récupération du vélo vers l'atelier (0..1 Station : retiré de la station)
   void pickupBikeForRepair(String repairId) {
     final rIndex = _repairs.indexWhere((r) => r.id == repairId);
     if (rIndex != -1) {
       _repairs[rIndex].status = RepairStatus.enCours;
+      _firebase.saveRepair(_repairs[rIndex]);
       final bIndex = _bikes.indexWhere((b) => b.id == _repairs[rIndex].bikeId);
       if (bIndex != -1) {
         _bikes[bIndex].status = BikeStatus.enReparation;
+        _bikes[bIndex].stationId = '';
+        if (!_bikes[bIndex].id.startsWith('SYN-')) {
+          _firebase.saveBike(_bikes[bIndex]);
+        }
       }
       notifyListeners();
     }
@@ -1216,21 +1359,27 @@ class VeloSfDataService extends ChangeNotifier {
     if (rIndex != -1) {
       _repairs[rIndex].status = RepairStatus.terminee;
       _repairs[rIndex].closedDate = DateTime.now();
+      _firebase.saveRepair(_repairs[rIndex]);
 
       final cIndex = _complaints.indexWhere((c) => c.id == _repairs[rIndex].complaintId);
       if (cIndex != -1) {
         _complaints[cIndex].status = ComplaintStatus.traitee;
+        _firebase.saveComplaint(_complaints[cIndex]);
       }
 
       final bIndex = _bikes.indexWhere((b) => b.id == _repairs[rIndex].bikeId);
       if (bIndex != -1) {
         _bikes[bIndex].status = BikeStatus.disponible;
         _bikes[bIndex].stationId = returnStationId;
+        if (!_bikes[bIndex].id.startsWith('SYN-')) {
+          _firebase.saveBike(_bikes[bIndex]);
+        }
       }
 
       final sIndex = _stations.indexWhere((s) => s.id == returnStationId);
       if (sIndex != -1) {
         _stations[sIndex].currentBikes++;
+        _firebase.saveStation(_stations[sIndex]);
       }
       addNotification(
         title: 'Réparation clôturée (${_repairs[rIndex].bikeId})',
@@ -1249,6 +1398,10 @@ class VeloSfDataService extends ChangeNotifier {
     if (bIndex != -1) {
       _bikes[bIndex].status = BikeStatus.horsService;
       _bikes[bIndex].decommissionReason = reason;
+      _bikes[bIndex].stationId = '';
+      if (!_bikes[bIndex].id.startsWith('SYN-')) {
+        _firebase.saveBike(_bikes[bIndex]);
+      }
       addNotification(
         title: 'Vélo mis hors service ($bikeId)',
         message: 'Motif : $reason.',
@@ -1260,22 +1413,33 @@ class VeloSfDataService extends ChangeNotifier {
     }
   }
 
-  // --- SPRINT 3 BLOC C: ITINÉRAIRES & MISSIONS ---
+  // --- SPRINT 3 BLOC C: ITINÉRAIRES (1 -> 2..* ÉTAPES) & MISSIONS ---
 
-  // US 19: CRUD Itinéraire
+  // US 19: CRUD Itinéraire (Diagramme : Itinéraire comprend 2..* Étapes)
   void addRoute({
     required String name,
     required String sourceStationId,
     required String destStationId,
+    List<EtapeModel>? etapes,
+    DateTime? dateEdition,
     required String truckId,
     required double distanceKm,
     required int estimatedMinutes,
   }) {
+    final validEtapes = (etapes != null && etapes.length >= 2)
+        ? etapes
+        : [
+            EtapeModel(ordre: 1, stationId: sourceStationId, nbVelosAPrelever: 5, nbVelosADeposer: 0),
+            EtapeModel(ordre: 2, stationId: destStationId, nbVelosAPrelever: 0, nbVelosADeposer: 5),
+          ];
+
     final route = RouteModel(
       id: 'RT-${DateTime.now().millisecondsSinceEpoch.toString().substring(8)}',
       name: name,
-      sourceStationId: sourceStationId,
-      destStationId: destStationId,
+      dateEdition: dateEdition ?? DateTime.now(),
+      etapes: validEtapes,
+      sourceStationId: validEtapes.first.stationId,
+      destStationId: validEtapes.last.stationId,
       truckId: truckId,
       distanceKm: distanceKm,
       estimatedMinutes: estimatedMinutes,
@@ -1291,17 +1455,26 @@ class VeloSfDataService extends ChangeNotifier {
     notifyListeners();
   }
 
-  // US 20: Affecter un ordre de mission
+  // US 20: Affecter un ordre de mission (Diagramme : exécuté par 1 Technicien, utilise 1 Camion, suit 1 Itinéraire)
   void assignMission({
     required String routeId,
     required String truckId,
+    String technicianId = '',
     required String technicianName,
     required String type,
   }) {
+    final resolvedTechId = technicianId.isNotEmpty
+        ? technicianId
+        : (_technicians
+                .where((t) => t.fullName.toLowerCase() == technicianName.trim().toLowerCase())
+                .map((t) => t.idTechnicien)
+                .firstOrNull ??
+            '');
     final mission = MissionModel(
       id: 'OM-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}',
       routeId: routeId,
       truckId: truckId,
+      technicianId: resolvedTechId,
       technicianName: technicianName,
       type: type,
       date: DateTime.now(),
@@ -1319,11 +1492,12 @@ class VeloSfDataService extends ChangeNotifier {
     notifyListeners();
   }
 
-  // US 21, 22, 23, 24, 25: Exécuter mission & déplacer vélos
+  // US 21, 22, 23, 24, 25: Exécuter mission & déplacer vélos selon les étapes de l'itinéraire
   void startMission(String missionId) {
     final mIndex = _missions.indexWhere((m) => m.id == missionId);
     if (mIndex != -1) {
       _missions[mIndex].status = MissionStatus.enCours;
+      _firebase.saveMission(_missions[mIndex]);
       notifyListeners();
     }
   }
@@ -1335,22 +1509,50 @@ class VeloSfDataService extends ChangeNotifier {
     final mIndex = _missions.indexWhere((m) => m.id == missionId);
     if (mIndex != -1) {
       final mission = _missions[mIndex];
-      final route = _routes.firstWhere((r) => r.id == mission.routeId);
+      final route = _routes.where((r) => r.id == mission.routeId).firstOrNull;
 
-      final srcIndex = _stations.indexWhere((s) => s.id == route.sourceStationId);
-      final dstIndex = _stations.indexWhere((s) => s.id == route.destStationId);
-
-      if (srcIndex != -1 && dstIndex != -1) {
-        final actualMove = _stations[srcIndex].currentBikes >= countToMove
-            ? countToMove
-            : _stations[srcIndex].currentBikes;
-
-        _stations[srcIndex].currentBikes -= actualMove;
-        _stations[dstIndex].currentBikes += actualMove;
-        mission.bikesMoved += actualMove;
+      if (route != null && route.etapes.length >= 2) {
+        int totalMoved = 0;
+        final hasExplicitCounts = route.etapes.any(
+          (e) => e.nbVelosAPrelever > 0 || e.nbVelosADeposer > 0,
+        );
+        if (hasExplicitCounts) {
+          for (final etape in route.etapes) {
+            final stIdx = _stations.indexWhere((s) => s.id == etape.stationId);
+            if (stIdx == -1) continue;
+            final st = _stations[stIdx];
+            if (etape.nbVelosAPrelever > 0) {
+              final taken = etape.nbVelosAPrelever.clamp(0, st.currentBikes);
+              st.currentBikes -= taken;
+              totalMoved += taken;
+            }
+            if (etape.nbVelosADeposer > 0) {
+              final free = st.availableSlots;
+              final dropped = etape.nbVelosADeposer.clamp(0, free);
+              st.currentBikes += dropped;
+            }
+            _firebase.saveStation(st);
+          }
+          mission.bikesMoved += totalMoved > 0 ? totalMoved : countToMove;
+        } else {
+          final srcIndex = _stations.indexWhere((s) => s.id == route.sourceStationId);
+          final dstIndex = _stations.indexWhere((s) => s.id == route.destStationId);
+          if (srcIndex != -1 && dstIndex != -1) {
+            final actualMove = _stations[srcIndex].currentBikes >= countToMove
+                ? countToMove
+                : _stations[srcIndex].currentBikes;
+            _stations[srcIndex].currentBikes -= actualMove;
+            _stations[dstIndex].currentBikes = (_stations[dstIndex].currentBikes + actualMove)
+                .clamp(0, _stations[dstIndex].capacity);
+            mission.bikesMoved += actualMove;
+            _firebase.saveStation(_stations[srcIndex]);
+            _firebase.saveStation(_stations[dstIndex]);
+          }
+        }
       }
 
       mission.status = MissionStatus.terminee;
+      _firebase.saveMission(mission);
       addNotification(
         title: 'Mission terminée (${mission.id})',
         message: '${mission.bikesMoved} vélo(s) transféré(s) par ${mission.technicianName}.',
@@ -1364,8 +1566,24 @@ class VeloSfDataService extends ChangeNotifier {
 
   // --- SPRINT 3 BLOC D: ABONNEMENTS & SUIVI ---
 
+  /// Génère un numéro de carte unique selon la formule :
+  /// - Courte durée -> CDD-2026-XXXX (Utilisateur Occasionnel)
+  /// - Longue durée -> VS-2026-XXXX (Utilisateur Abonné)
+  String generateCardNumberForFormula(String formula) {
+    final prefix = SubscriptionPlans.cardPrefixForFormula(formula);
+    int suffix = 1000 + ((DateTime.now().millisecondsSinceEpoch + _cartes.length + _subscriptions.length) % 9000);
+    String candidate = '$prefix$suffix';
+    while (_cartes.any((c) => c.numero == candidate) ||
+        _subscriptions.any((s) => s.generatedCardNumber == candidate)) {
+      suffix = (suffix + 1) > 9999 ? 1000 : (suffix + 1);
+      candidate = '$prefix$suffix';
+    }
+    return candidate;
+  }
+
   // US 26: Demande d'abonnement
   void submitSubscriptionApplication({
+    String? userId,
     required String fullName,
     required String cin,
     required String email,
@@ -1373,13 +1591,16 @@ class VeloSfDataService extends ChangeNotifier {
     required String formula,
     required String desiredPin,
   }) {
+    final durationType = SubscriptionPlans.durationTypeForFormula(formula);
     final sub = SubscriptionApplicationModel(
       id: 'SUB-${DateTime.now().millisecondsSinceEpoch.toString().substring(8)}',
+      userId: userId,
       fullName: fullName,
       cin: cin,
       email: email,
       phone: phone,
       formula: formula,
+      durationType: durationType,
       desiredPin: desiredPin,
       applicationDate: DateTime.now(),
       status: SubscriptionStatus.enAttente,
@@ -1387,43 +1608,137 @@ class VeloSfDataService extends ChangeNotifier {
     _subscriptions.insert(0, sub);
     _firebase.saveSubscription(sub);
     addNotification(
-      title: 'Nouvelle demande d\'abonnement',
-      message: '$fullName ($formula) en attente de validation.',
+      title: 'Nouvelle demande d\'abonnement (${SubscriptionPlans.durationLabel(durationType)})',
+      message: '$fullName ($formula → ${sub.targetRoleName}) en attente de validation.',
       type: NotificationType.info,
       routeTarget: '/subscriptions',
-      targetRoles: const [UserRole.admin, UserRole.subscriber],
+      targetRoles: [UserRole.admin, sub.targetRole],
     );
     notifyListeners();
   }
 
-  // US 27: Accepter ou refuser une demande d'inscription
-  void processSubscriptionApplication(String applicationId, bool accept) {
+  // US 27: Accepter ou refuser une demande d'inscription (Admin)
+  // Règle stricte :
+  // - Abonnement courte durée -> rôle Occasionnel + carte CDD-2026-XXXX
+  // - Abonnement longue durée -> rôle Abonné + carte VS-2026-XXXX
+  Future<SubscriptionApplicationModel?> processSubscriptionApplication(
+    String applicationId,
+    bool accept,
+  ) async {
     final subIndex = _subscriptions.indexWhere((s) => s.id == applicationId);
-    if (subIndex != -1) {
-      if (accept) {
-        _subscriptions[subIndex].status = SubscriptionStatus.acceptee;
-        final cardNum = 'VS-2026-${(1000 + _subscriptions.length).toString()}';
-        _subscriptions[subIndex].generatedCardNumber = cardNum;
-        addNotification(
-          title: 'Abonnement approuvé ($cardNum)',
-          message: 'La demande de ${_subscriptions[subIndex].fullName} a été acceptée.',
-          type: NotificationType.success,
-          routeTarget: '/subscriptions',
-          targetRoles: const [UserRole.subscriber, UserRole.admin],
-        );
-      } else {
-        _subscriptions[subIndex].status = SubscriptionStatus.refusee;
-        addNotification(
-          title: 'Demande d\'abonnement refusée',
-          message: 'La demande de ${_subscriptions[subIndex].fullName} n\'a pas été retenue.',
-          type: NotificationType.warning,
-          routeTarget: '/subscriptions',
-          targetRoles: const [UserRole.subscriber, UserRole.admin],
-        );
-      }
-      _firebase.saveSubscription(_subscriptions[subIndex]);
-      notifyListeners();
+    if (subIndex == -1) return null;
+    final sub = _subscriptions[subIndex];
+
+    if (accept) {
+      sub.status = SubscriptionStatus.acceptee;
+      final cardNum = generateCardNumberForFormula(sub.formula);
+      sub.generatedCardNumber = cardNum;
+
+      final isShort = sub.isShortTerm;
+      final targetRoleName = sub.targetRoleName; // 'Occasionnel' ou 'Abonné'
+      final targetRoleEnum = sub.targetRole; // UserRole.occasional ou UserRole.subscriber
+
+      _cartes.insert(
+        0,
+        CarteModel(
+          numero: cardNum,
+          type: isShort ? 'Courte durée' : 'Adhésion',
+          dateEmission: DateTime.now(),
+          dateExpiration: DateTime.now().add(
+            isShort
+                ? (sub.formula.toLowerCase().contains('7')
+                    ? const Duration(days: 7)
+                    : const Duration(hours: 24))
+                : (sub.formula.toLowerCase().contains('mensuel')
+                    ? const Duration(days: 30)
+                    : const Duration(days: 365)),
+          ),
+          etat: 'Active',
+          titulaireIdentifiant: sub.cin.isNotEmpty ? sub.cin : sub.email,
+        ),
+      );
+
+      await _firebase.updateUserFromSubscription(
+        userId: sub.userId,
+        email: sub.email,
+        newRole: targetRoleName,
+        newCardNumber: cardNum,
+      );
+
+      addNotification(
+        title: isShort
+            ? 'Pass Courte Durée validé ($cardNum)'
+            : 'Abonnement Longue Durée approuvé ($cardNum)',
+        message: '${sub.fullName} est désormais $targetRoleName.',
+        type: NotificationType.success,
+        routeTarget: '/subscriptions',
+        targetRoles: [targetRoleEnum, UserRole.admin],
+      );
+    } else {
+      sub.status = SubscriptionStatus.refusee;
+      addNotification(
+        title: 'Demande d\'abonnement refusée',
+        message: 'La demande de ${sub.fullName} (${sub.formula}) n\'a pas été retenue.',
+        type: NotificationType.warning,
+        routeTarget: '/subscriptions',
+        targetRoles: [sub.targetRole, UserRole.admin],
+      );
     }
+    await _firebase.saveSubscription(sub);
+    notifyListeners();
+    return sub;
+  }
+
+  /// Enregistre un abonnement validé directement par le Responsable (Admin)
+  /// lors de la création ou du changement de rôle vers Abonné (longue durée) ou Occasionnel (courte durée).
+  Future<void> recordAdminSubscriptionAssignment({
+    required String userId,
+    required String fullName,
+    required String email,
+    required String formula,
+    required String cardNumber,
+  }) async {
+    final durationType = SubscriptionPlans.durationTypeForFormula(formula);
+    final isShort = durationType == SubscriptionDurationType.courteDuree;
+    final sub = SubscriptionApplicationModel(
+      id: 'SUB-ADM-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}',
+      userId: userId,
+      fullName: fullName.trim().isEmpty ? email : fullName.trim(),
+      cin: 'ADMIN-ATTRIB',
+      email: email.trim(),
+      phone: '',
+      formula: formula,
+      durationType: durationType,
+      desiredPin: '1234',
+      applicationDate: DateTime.now(),
+      status: SubscriptionStatus.acceptee,
+      generatedCardNumber: cardNumber,
+    );
+    _subscriptions.insert(0, sub);
+    _cartes.insert(
+      0,
+      CarteModel(
+        numero: cardNumber,
+        type: isShort ? 'Courte durée' : 'Adhésion',
+        dateEmission: DateTime.now(),
+        dateExpiration: DateTime.now().add(
+          isShort ? const Duration(days: 7) : const Duration(days: 365),
+        ),
+        etat: 'Active',
+        titulaireIdentifiant: email.trim(),
+      ),
+    );
+    await _firebase.saveSubscription(sub);
+    addNotification(
+      title: isShort
+          ? 'Statut Occasionnel attribué ($cardNumber)'
+          : 'Statut Abonné attribué ($cardNumber)',
+      message: '${sub.fullName} — $formula attribué par le Responsable.',
+      type: NotificationType.success,
+      routeTarget: '/subscriptions',
+      targetRoles: [sub.targetRole, UserRole.admin],
+    );
+    notifyListeners();
   }
 
   // ==========================================

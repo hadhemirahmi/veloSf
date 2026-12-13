@@ -9,7 +9,8 @@ import '../utils/validators.dart';
 import '../widgets/app_shell.dart';
 
 class SubscriptionsAndMovementsScreen extends StatefulWidget {
-  const SubscriptionsAndMovementsScreen({super.key});
+  final String? initialFormula;
+  const SubscriptionsAndMovementsScreen({super.key, this.initialFormula});
 
   @override
   State<SubscriptionsAndMovementsScreen> createState() => _SubscriptionsAndMovementsScreenState();
@@ -21,19 +22,29 @@ class _SubscriptionsAndMovementsScreenState extends State<SubscriptionsAndMoveme
   bool _isAdminMode = false;
   final _subFormKey = GlobalKey<FormState>();
 
-  final _nameController = TextEditingController(text: 'Khadija Jaraya');
-  final _cinController = TextEditingController(text: '08123456');
-  final _emailController = TextEditingController(text: 'khadija.j@email.tn');
-  final _phoneController = TextEditingController(text: '+216 29 888 777');
+  final _nameController = TextEditingController();
+  final _cinController = TextEditingController();
+  final _emailController = TextEditingController();
+  final _phoneController = TextEditingController();
   final _pinController = TextEditingController(text: '1234');
-  String _formula = 'Mensuel - 35 DT';
+  late String _formula;
 
   String? _selectedFilterStation;
 
   @override
   void initState() {
     super.initState();
-    _isAdminMode = context.read<AuthService>().activeUserRole == UserRole.admin;
+    final auth = context.read<AuthService>();
+    final user = auth.currentUser;
+    if (user != null) {
+      _nameController.text = '${user.prenom} ${user.nom}'.trim();
+      _emailController.text = user.email;
+    }
+    _formula = (widget.initialFormula != null &&
+            SubscriptionPlans.allFormulas.contains(widget.initialFormula))
+        ? widget.initialFormula!
+        : SubscriptionPlans.longTermFormulas.first;
+    _isAdminMode = auth.activeUserRole == UserRole.admin;
     _tabController = TabController(length: _isAdminMode ? 3 : 2, vsync: this);
   }
 
@@ -106,11 +117,31 @@ class _SubscriptionsAndMovementsScreenState extends State<SubscriptionsAndMoveme
   }
 
   Widget _buildApplicationsListTab(BuildContext context, String Function(String) tr, VeloSfDataService data) {
+    if (data.subscriptions.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: const [
+              Icon(Icons.how_to_reg_outlined, size: 52, color: AppTheme.textMuted),
+              SizedBox(height: 12),
+              Text(
+                'Aucune demande d\'abonnement pour le moment.',
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppTheme.primaryBlue),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     return ListView.builder(
       padding: const EdgeInsets.all(16),
       itemCount: data.subscriptions.length,
       itemBuilder: (context, index) {
         final sub = data.subscriptions[index];
+        final isShort = sub.isShortTerm;
 
         Color statusColor;
         if (sub.status == SubscriptionStatus.acceptee) {
@@ -140,7 +171,25 @@ class _SubscriptionsAndMovementsScreenState extends State<SubscriptionsAndMoveme
                   ),
                 ),
               ]),
-              const SizedBox(height: 6),
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: (isShort ? AppTheme.successGreen : AppTheme.primaryBlue).withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  isShort
+                      ? 'COURTE DURÉE → Statut Utilisateur Occasionnel'
+                      : 'LONGUE DURÉE → Statut Utilisateur Abonné',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.bold,
+                    color: isShort ? AppTheme.successGreen : AppTheme.primaryBlue,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
               Text('CIN: ${sub.cin} • Formule: ${sub.formula}', style: const TextStyle(color: AppTheme.textDark)),
               Text('E-mail: ${sub.email} • Tél: ${sub.phone}', style: const TextStyle(color: AppTheme.textMuted, fontSize: 13)),
               if (sub.generatedCardNumber != null) ...[
@@ -168,12 +217,43 @@ class _SubscriptionsAndMovementsScreenState extends State<SubscriptionsAndMoveme
                     children: [
                       OutlinedButton(
                         style: OutlinedButton.styleFrom(foregroundColor: AppTheme.errorRed),
-                        onPressed: () => data.processSubscriptionApplication(sub.id, false),
+                        onPressed: () async {
+                          await data.processSubscriptionApplication(sub.id, false);
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                backgroundColor: AppTheme.warningAmber,
+                                content: Text('Demande refusée.'),
+                              ),
+                            );
+                          }
+                        },
                         child: Text(tr('rejectRequest')),
                       ),
                       ElevatedButton.icon(
                         style: ElevatedButton.styleFrom(backgroundColor: AppTheme.successGreen),
-                        onPressed: () => data.processSubscriptionApplication(sub.id, true),
+                        onPressed: () async {
+                          final auth = context.read<AuthService>();
+                          final updated = await data.processSubscriptionApplication(sub.id, true);
+                          if (updated != null && updated.generatedCardNumber != null) {
+                            await auth.applySubscriptionOutcome(
+                              userId: updated.userId,
+                              email: updated.email,
+                              newRole: updated.targetRoleName,
+                              newCardNumber: updated.generatedCardNumber!,
+                            );
+                          }
+                          if (context.mounted && updated != null) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                backgroundColor: AppTheme.successGreen,
+                                content: Text(
+                                  'Validé ! ${updated.fullName} est maintenant ${updated.targetRoleName} (${updated.generatedCardNumber}).',
+                                ),
+                              ),
+                            );
+                          }
+                        },
                         icon: const Icon(Icons.check, size: 18),
                         label: Text(tr('acceptAndGenerateCard')),
                       ),
@@ -189,6 +269,22 @@ class _SubscriptionsAndMovementsScreenState extends State<SubscriptionsAndMoveme
   }
 
   Widget _buildSubmitApplicationTab(BuildContext context, String Function(String) tr, VeloSfDataService data) {
+    final auth = context.watch<AuthService>();
+    final currentUser = auth.currentUser;
+    final isShortSelected = SubscriptionPlans.isShortTermFormula(_formula);
+    final safeFormula = SubscriptionPlans.allFormulas.contains(_formula)
+        ? _formula
+        : SubscriptionPlans.longTermFormulas.first;
+
+    final mySubs = currentUser == null
+        ? <SubscriptionApplicationModel>[]
+        : data.subscriptions.where((s) {
+            final matchId = s.userId != null && s.userId == currentUser.id;
+            final matchEmail = currentUser.email.trim().isNotEmpty &&
+                s.email.trim().toLowerCase() == currentUser.email.trim().toLowerCase();
+            return matchId || matchEmail;
+          }).toList();
+
     return SingleChildScrollView(
       padding: const EdgeInsets.all(20),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -248,10 +344,50 @@ class _SubscriptionsAndMovementsScreenState extends State<SubscriptionsAndMoveme
                 ),
                 const SizedBox(height: 14),
                 DropdownButtonFormField<String>(
-                  initialValue: _formula,
+                  isExpanded: true,
+                  initialValue: safeFormula,
                   decoration: InputDecoration(labelText: tr('formula'), prefixIcon: const Icon(Icons.card_membership)),
-                  items: ['Mensuel - 35 DT', 'Annuel - 320 DT', 'Pass Journalier - 4 DT'].map((f) => DropdownMenuItem(value: f, child: Text(f))).toList(),
+                  items: SubscriptionPlans.allFormulas.map((f) {
+                    final short = SubscriptionPlans.isShortTermFormula(f);
+                    return DropdownMenuItem(
+                      value: f,
+                      child: Text(
+                        short ? '$f (Courte durée → Occasionnel)' : '$f (Longue durée → Abonné)',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    );
+                  }).toList(),
                   onChanged: (val) { if (val != null) setState(() => _formula = val); },
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: (isShortSelected ? AppTheme.successGreen : AppTheme.primaryBlue).withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: (isShortSelected ? AppTheme.successGreen : AppTheme.primaryBlue).withValues(alpha: 0.35),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        isShortSelected ? Icons.schedule : Icons.workspace_premium_outlined,
+                        color: isShortSelected ? AppTheme.successGreen : AppTheme.primaryBlue,
+                        size: 20,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          isShortSelected
+                              ? 'Formule Courte Durée : après validation, vous aurez le rôle Utilisateur Occasionnel (carte CDD).'
+                              : 'Formule Longue Durée : après validation, vous aurez le rôle Utilisateur Abonné (carte VS).',
+                          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppTheme.textDark),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 14),
                 TextFormField(
@@ -269,9 +405,24 @@ class _SubscriptionsAndMovementsScreenState extends State<SubscriptionsAndMoveme
                     style: ElevatedButton.styleFrom(backgroundColor: AppTheme.accentOrange, padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16)),
                     onPressed: () {
                       if (!_subFormKey.currentState!.validate()) return;
-                      data.submitSubscriptionApplication(fullName: _nameController.text.trim(), cin: _cinController.text.trim(), email: _emailController.text.trim(), phone: _phoneController.text.trim(), formula: _formula, desiredPin: _pinController.text.trim());
-                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(backgroundColor: AppTheme.successGreen, content: Text("Demande d'abonnement transmise avec succès !")));
-                      _tabController.animateTo(0);
+                      data.submitSubscriptionApplication(
+                        userId: currentUser?.id,
+                        fullName: _nameController.text.trim(),
+                        cin: _cinController.text.trim(),
+                        email: _emailController.text.trim(),
+                        phone: _phoneController.text.trim(),
+                        formula: safeFormula,
+                        desiredPin: _pinController.text.trim(),
+                      );
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          backgroundColor: AppTheme.successGreen,
+                          content: Text("Demande transmise au Responsable pour validation !"),
+                        ),
+                      );
+                      if (_isAdminMode) {
+                        _tabController.animateTo(0);
+                      }
                     },
                     icon: const Icon(Icons.send),
                     label: Text(tr('submitRequest'), style: const TextStyle(fontSize: 16)),
@@ -281,6 +432,47 @@ class _SubscriptionsAndMovementsScreenState extends State<SubscriptionsAndMoveme
             ),
           ),
         ),
+        if (!_isAdminMode && mySubs.isNotEmpty) ...[
+          const SizedBox(height: 24),
+          const Text(
+            'Mes demandes d\'abonnement',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppTheme.primaryBlue),
+          ),
+          const SizedBox(height: 10),
+          ...mySubs.map((sub) {
+            final color = sub.status == SubscriptionStatus.acceptee
+                ? AppTheme.successGreen
+                : (sub.status == SubscriptionStatus.refusee ? AppTheme.errorRed : AppTheme.secondaryOrange);
+            return Card(
+              margin: const EdgeInsets.only(bottom: 10),
+              child: ListTile(
+                leading: Icon(
+                  sub.isShortTerm ? Icons.schedule : Icons.card_membership,
+                  color: color,
+                ),
+                title: Text(sub.formula, style: const TextStyle(fontWeight: FontWeight.bold)),
+                subtitle: Text(
+                  sub.generatedCardNumber != null
+                      ? 'Statut : ${sub.targetRoleName} • Carte : ${sub.generatedCardNumber}'
+                      : 'Rôle visé : ${sub.targetRoleName}',
+                ),
+                trailing: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    sub.status == SubscriptionStatus.enAttente
+                        ? tr('requestPending')
+                        : (sub.status == SubscriptionStatus.acceptee ? tr('requestApproved') : tr('requestRejected')),
+                    style: TextStyle(color: color, fontWeight: FontWeight.bold, fontSize: 11.5),
+                  ),
+                ),
+              ),
+            );
+          }),
+        ],
       ]),
     );
   }

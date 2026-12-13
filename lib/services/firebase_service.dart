@@ -101,6 +101,18 @@ class FirebaseService {
   CollectionReference<Map<String, dynamic>>? get usersRef =>
       _firestore?.collection('utilisateurs');
 
+  CollectionReference<Map<String, dynamic>>? get typesVeloRef =>
+      _firestore?.collection('TypesVelo');
+
+  CollectionReference<Map<String, dynamic>>? get techniciensRef =>
+      _firestore?.collection('Techniciens');
+
+  CollectionReference<Map<String, dynamic>>? get camionsRef =>
+      _firestore?.collection('Camions');
+
+  CollectionReference<Map<String, dynamic>>? get cartesCourteDureeRef =>
+      _firestore?.collection('CartesCourteDuree');
+
   // --- Gestion des Utilisateurs & Rôles (Responsable unique) ---
 
   /// Récupère tous les utilisateurs depuis Firestore `utilisateurs`
@@ -117,6 +129,20 @@ class FirebaseService {
     }
   }
 
+  /// Récupère un utilisateur par son ID depuis Firestore `utilisateurs`
+  Future<UtilisateurModel?> fetchUserById(String uid) async {
+    if (!_isInitialized || usersRef == null || uid.trim().isEmpty) return null;
+    try {
+      final doc = await usersRef!.doc(uid).get();
+      if (doc.exists && doc.data() != null) {
+        return UtilisateurModel.fromMap(doc.data()!, doc.id);
+      }
+    } catch (e) {
+      debugPrint('Erreur chargement utilisateur $uid: $e');
+    }
+    return null;
+  }
+
   /// Crée un utilisateur dans Firebase Auth (app secondaire) et Firestore `utilisateurs`.
   /// Garantit qu'un seul Responsable ('Administrateur') existe.
   Future<String?> createUserInFirebase({
@@ -129,6 +155,10 @@ class FirebaseService {
     try {
       String uid = user.id;
       try {
+        final existingApps = Firebase.apps.where((a) => a.name == 'adminUserCreation').toList();
+        for (final app in existingApps) {
+          await app.delete();
+        }
         final secondaryApp = await Firebase.initializeApp(
           name: 'adminUserCreation',
           options: DefaultFirebaseOptions.currentPlatform,
@@ -153,8 +183,9 @@ class FirebaseService {
         debugPrint('Secondary FirebaseAuth fallback: $e');
       }
 
+      final normalizedRole = UtilisateurModel.normalizeRole(user.role);
       final batch = _firestore!.batch();
-      if (user.role == 'Administrateur') {
+      if (normalizedRole == 'Administrateur') {
         final existingAdmins = await usersRef!
             .where('role', isEqualTo: 'Administrateur')
             .get();
@@ -169,7 +200,7 @@ class FirebaseService {
         'prenom': user.prenom,
         'email': user.email,
         'numeroCarte': user.numeroCarte,
-        'role': user.role,
+        'role': normalizedRole,
       });
       await batch.commit();
       return null;
@@ -178,21 +209,24 @@ class FirebaseService {
     }
   }
 
-  /// Met à jour le rôle d'un utilisateur dans Firestore en garantissant un seul Responsable.
+  /// Met à jour le rôle (et éventuellement le numéro de carte) d'un utilisateur
+  /// dans Firestore en garantissant un seul Responsable.
   Future<String?> updateUserRole({
     required String targetUserId,
     required String newRole,
     required String currentAdminId,
+    String? newCardNumber,
   }) async {
     if (!_isInitialized || usersRef == null || _firestore == null) {
       return 'Firebase non initialisé.';
     }
-    if (targetUserId == currentAdminId && newRole != 'Administrateur') {
+    final normalizedRole = UtilisateurModel.normalizeRole(newRole);
+    if (targetUserId == currentAdminId && normalizedRole != 'Administrateur') {
       return 'Un seul Responsable est requis : transférez d\'abord le rôle Administrateur à un autre utilisateur.';
     }
     try {
       final batch = _firestore!.batch();
-      if (newRole == 'Administrateur') {
+      if (normalizedRole == 'Administrateur') {
         final existingAdmins = await usersRef!
             .where('role', isEqualTo: 'Administrateur')
             .get();
@@ -202,11 +236,49 @@ class FirebaseService {
           }
         }
       }
-      batch.update(usersRef!.doc(targetUserId), {'role': newRole});
+      final updates = <String, dynamic>{'role': normalizedRole};
+      if (newCardNumber != null && newCardNumber.trim().isNotEmpty) {
+        updates['numeroCarte'] = newCardNumber.trim();
+      }
+      batch.update(usersRef!.doc(targetUserId), updates);
       await batch.commit();
       return null;
     } catch (e) {
       return 'Erreur lors de la mise à jour du rôle: $e';
+    }
+  }
+
+  /// Met à jour le rôle et la carte d'un utilisateur après validation d'un abonnement
+  Future<void> updateUserFromSubscription({
+    String? userId,
+    required String email,
+    required String newRole,
+    required String newCardNumber,
+  }) async {
+    if (!_isInitialized || usersRef == null) return;
+    try {
+      final normalizedRole = UtilisateurModel.normalizeRole(newRole);
+      if (userId != null && userId.trim().isNotEmpty) {
+        final doc = await usersRef!.doc(userId).get();
+        if (doc.exists) {
+          await usersRef!.doc(userId).update({
+            'role': normalizedRole,
+            'numeroCarte': newCardNumber,
+          });
+          return;
+        }
+      }
+      final cleanEmail = email.trim();
+      if (cleanEmail.isEmpty) return;
+      final snap = await usersRef!.where('email', isEqualTo: cleanEmail).limit(1).get();
+      if (snap.docs.isNotEmpty) {
+        await snap.docs.first.reference.update({
+          'role': normalizedRole,
+          'numeroCarte': newCardNumber,
+        });
+      }
+    } catch (e) {
+      debugPrint('Erreur mise à jour rôle utilisateur depuis abonnement: $e');
     }
   }
 
@@ -225,14 +297,7 @@ class FirebaseService {
   Future<void> saveComplaint(ComplaintModel complaint) async {
     if (!_isInitialized || complaintsRef == null) return;
     try {
-      await complaintsRef!.doc(complaint.id).set({
-        'bikeId': complaint.bikeId,
-        'technicianName': complaint.technicianName,
-        'diagnostic': complaint.diagnostic,
-        'severity': complaint.severity,
-        'date': complaint.date.toIso8601String(),
-        'status': complaint.status.name,
-      });
+      await complaintsRef!.doc(complaint.id).set(complaint.toMap(), SetOptions(merge: true));
     } catch (e) {
       debugPrint('Error writing complaint to Firestore: $e');
     }
@@ -242,14 +307,7 @@ class FirebaseService {
   Future<void> saveRepair(RepairModel repair) async {
     if (!_isInitialized || repairsRef == null) return;
     try {
-      await repairsRef!.doc(repair.id).set({
-        'complaintId': repair.complaintId,
-        'bikeId': repair.bikeId,
-        'technicianName': repair.technicianName,
-        'scheduledDate': repair.scheduledDate.toIso8601String(),
-        'workshop': repair.workshop,
-        'status': repair.status.name,
-      });
+      await repairsRef!.doc(repair.id).set(repair.toMap(), SetOptions(merge: true));
     } catch (e) {
       debugPrint('Error writing repair to Firestore: $e');
     }
@@ -259,15 +317,7 @@ class FirebaseService {
   Future<void> saveMission(MissionModel mission) async {
     if (!_isInitialized || missionsRef == null) return;
     try {
-      await missionsRef!.doc(mission.id).set({
-        'routeId': mission.routeId,
-        'truckId': mission.truckId,
-        'technicianName': mission.technicianName,
-        'type': mission.type,
-        'date': mission.date.toIso8601String(),
-        'status': mission.status.name,
-        'bikesMoved': mission.bikesMoved,
-      });
+      await missionsRef!.doc(mission.id).set(mission.toMap(), SetOptions(merge: true));
     } catch (e) {
       debugPrint('Error writing mission to Firestore: $e');
     }
@@ -277,16 +327,7 @@ class FirebaseService {
   Future<void> saveSubscription(SubscriptionApplicationModel sub) async {
     if (!_isInitialized || subscriptionsRef == null) return;
     try {
-      await subscriptionsRef!.doc(sub.id).set({
-        'fullName': sub.fullName,
-        'cin': sub.cin,
-        'email': sub.email,
-        'phone': sub.phone,
-        'formula': sub.formula,
-        'applicationDate': sub.applicationDate.toIso8601String(),
-        'status': sub.status.name,
-        'generatedCardNumber': sub.generatedCardNumber,
-      });
+      await subscriptionsRef!.doc(sub.id).set(sub.toMap(), SetOptions(merge: true));
     } catch (e) {
       debugPrint('Error writing subscription to Firestore: $e');
     }
@@ -330,8 +371,11 @@ class FirebaseService {
         'numeroSerie': bike.serialNumber,
         'serialNumber': bike.serialNumber,
         'couleur': bike.color,
+        'codeType': bike.typeCode,
         'type': bike.type,
+        'fournisseurId': bike.fournisseurId,
         'fournisseurNom': bike.supplier,
+        'dateAcquisition': bike.dateAcquisition.toIso8601String(),
         'stationId': bike.stationId,
         'etat': bike.status.name,
         'status': bike.status.name,
@@ -360,20 +404,43 @@ class FirebaseService {
     }
   }
 
-  /// Sync a route (itinéraire) to Firestore
+  /// Sync a route (itinéraire + ses 2..* étapes) to Firestore
   Future<void> saveRoute(RouteModel route) async {
     if (!_isInitialized || routesRef == null) return;
     try {
-      await routesRef!.doc(route.id).set({
-        'name': route.name,
-        'sourceStationId': route.sourceStationId,
-        'destStationId': route.destStationId,
-        'truckId': route.truckId,
-        'distanceKm': route.distanceKm,
-        'estimatedMinutes': route.estimatedMinutes,
-      }, SetOptions(merge: true));
+      await routesRef!.doc(route.id).set(route.toMap(), SetOptions(merge: true));
     } catch (e) {
       debugPrint('Error writing route to Firestore: $e');
+    }
+  }
+
+  /// Sync a CarteCourteDurée to Firestore
+  Future<void> saveCarteCourteDuree(CarteModel carte) async {
+    if (!_isInitialized || cartesCourteDureeRef == null) return;
+    try {
+      await cartesCourteDureeRef!.doc(carte.numero).set(carte.toMap(), SetOptions(merge: true));
+    } catch (e) {
+      debugPrint('Error writing CarteCourteDuree to Firestore: $e');
+    }
+  }
+
+  /// Sync a Technicien to Firestore
+  Future<void> saveTechnicien(TechnicienModel tech) async {
+    if (!_isInitialized || techniciensRef == null) return;
+    try {
+      await techniciensRef!.doc(tech.idTechnicien).set(tech.toMap(), SetOptions(merge: true));
+    } catch (e) {
+      debugPrint('Error writing Technicien to Firestore: $e');
+    }
+  }
+
+  /// Sync a TypeVélo to Firestore
+  Future<void> saveTypeVelo(TypeVeloModel typeVelo) async {
+    if (!_isInitialized || typesVeloRef == null) return;
+    try {
+      await typesVeloRef!.doc(typeVelo.codeType).set(typeVelo.toMap(), SetOptions(merge: true));
+    } catch (e) {
+      debugPrint('Error writing TypeVelo to Firestore: $e');
     }
   }
 

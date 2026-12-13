@@ -50,13 +50,87 @@ class AuthService extends ChangeNotifier {
           prenom: prenom,
           email: payload.email,
           numeroCarte: payload.cardNumber ?? payload.sub,
-          role: payload.role,
+          role: UtilisateurModel.normalizeRole(payload.role),
         );
         _jwtToken = token;
-        VeloSfDataService.instance.switchRole(_mapRoleToEnum(payload.role));
+        VeloSfDataService.instance.switchRole(_mapRoleToEnum(_currentUser!.role));
         notifyListeners();
       }
     }
+  }
+
+  /// Synchronise la session active avec le document Firestore `utilisateurs`
+  /// (utile si le Responsable a modifié le rôle ou validé un abonnement).
+  Future<void> refreshCurrentUserFromFirestore() async {
+    final current = _currentUser;
+    if (current == null || !FirebaseService.instance.isInitialized) return;
+    try {
+      UtilisateurModel? fresh = await FirebaseService.instance.fetchUserById(current.id);
+      if (fresh == null && current.email.trim().isNotEmpty) {
+        final snap = await FirebaseService.instance.usersRef
+            ?.where('email', isEqualTo: current.email.trim())
+            .limit(1)
+            .get();
+        if (snap != null && snap.docs.isNotEmpty) {
+          fresh = UtilisateurModel.fromMap(snap.docs.first.data(), snap.docs.first.id);
+        }
+      }
+      if (fresh != null &&
+          (fresh.role != current.role || fresh.numeroCarte != current.numeroCarte)) {
+        _currentUser = fresh;
+        final token = JwtService.instance.generateToken(
+          userId: fresh.id,
+          name: '${fresh.prenom} ${fresh.nom}'.trim(),
+          email: fresh.email,
+          role: fresh.role,
+          cardNumber: fresh.numeroCarte,
+        );
+        _jwtToken = token;
+        await JwtService.instance.saveActiveToken(token);
+        await PrefsService.instance.setUserCard(fresh.numeroCarte);
+        VeloSfDataService.instance.switchRole(_mapRoleToEnum(fresh.role));
+        notifyListeners();
+      }
+    } catch (e) {
+      debugPrint('Refresh user from Firestore notice: $e');
+    }
+  }
+
+  /// Met à jour la session courante lorsqu'un abonnement est approuvé ou modifié par l'Admin
+  Future<void> applySubscriptionOutcome({
+    String? userId,
+    required String email,
+    required String newRole,
+    required String newCardNumber,
+  }) async {
+    final current = _currentUser;
+    if (current == null) return;
+    final matchesId = userId != null && userId.isNotEmpty && current.id == userId;
+    final matchesEmail = email.trim().isNotEmpty &&
+        current.email.trim().toLowerCase() == email.trim().toLowerCase();
+    if (!matchesId && !matchesEmail) return;
+
+    final normalizedRole = UtilisateurModel.normalizeRole(newRole);
+    _currentUser = UtilisateurModel(
+      id: current.id,
+      nom: current.nom,
+      prenom: current.prenom,
+      email: current.email,
+      numeroCarte: newCardNumber.trim().isNotEmpty ? newCardNumber.trim() : current.numeroCarte,
+      role: normalizedRole,
+    );
+    final token = JwtService.instance.generateToken(
+      userId: _currentUser!.id,
+      name: '${_currentUser!.prenom} ${_currentUser!.nom}'.trim(),
+      email: _currentUser!.email,
+      role: _currentUser!.role,
+      cardNumber: _currentUser!.numeroCarte,
+    );
+    _jwtToken = token;
+    await JwtService.instance.saveActiveToken(token);
+    await PrefsService.instance.setUserCard(_currentUser!.numeroCarte);
+    VeloSfDataService.instance.switchRole(_mapRoleToEnum(_currentUser!.role));
+    notifyListeners();
   }
 
   /// Authentification avec Numéro de carte d'adhésion et Code secret
@@ -94,10 +168,24 @@ class AuthService extends ChangeNotifier {
       }
 
       // 2. Authentification Firebase Authentication (Jeton JWT)
-      UserCredential userCredential = await auth.signInWithEmailAndPassword(
-        email: email,
-        password: codeSecret.trim(),
-      );
+      final cleanPass = codeSecret.trim();
+      UserCredential userCredential;
+      try {
+        userCredential = await auth.signInWithEmailAndPassword(
+          email: email,
+          password: cleanPass,
+        );
+      } on FirebaseAuthException catch (authErr) {
+        if (cleanPass.length < 6 &&
+            (authErr.code == 'wrong-password' || authErr.code == 'invalid-credential')) {
+          userCredential = await auth.signInWithEmailAndPassword(
+            email: email,
+            password: '${cleanPass}00',
+          );
+        } else {
+          rethrow;
+        }
+      }
 
       final uid = userCredential.user?.uid;
       if (uid == null) {
@@ -217,6 +305,9 @@ class AuthService extends ChangeNotifier {
 
   /// Inscription d'un nouvel usager : crée le compte (Firebase Auth + Firestore si actif)
   /// et soumet une demande d'abonnement à valider par le Responsable.
+  /// Règle stricte :
+  /// - Abonnement courte durée -> Utilisateur Occasionnel (carte CDD)
+  /// - Abonnement longue durée -> Utilisateur Abonné (carte VS)
   Future<String?> sInscrire({
     required String prenom,
     required String nom,
@@ -224,7 +315,7 @@ class AuthService extends ChangeNotifier {
     required String cin,
     required String phone,
     required String password,
-    String formula = 'Annuel - 45 DT',
+    String formula = 'Abonnement Annuel - 45 DT',
   }) async {
     _isLoading = true;
     notifyListeners();
@@ -235,12 +326,14 @@ class AuthService extends ChangeNotifier {
     final cleanCin = cin.trim();
     final cleanPhone = phone.trim();
     final cleanPass = password.trim();
-    final tempCard = 'VS-2026-${(DateTime.now().millisecondsSinceEpoch % 9000 + 1000)}';
+    final String assignedRole = SubscriptionPlans.roleNameForFormula(formula);
+    final String cardPrefix = SubscriptionPlans.cardPrefixForFormula(formula);
+    final String tempCard = '$cardPrefix${(DateTime.now().millisecondsSinceEpoch % 9000 + 1000)}';
+    String uid = 'usr_${DateTime.now().millisecondsSinceEpoch}';
 
     try {
       final auth = _auth;
       final firestore = _firestore;
-      String uid = 'usr_${DateTime.now().millisecondsSinceEpoch}';
 
       if (auth != null) {
         final cred = await auth.createUserWithEmailAndPassword(
@@ -254,9 +347,10 @@ class AuthService extends ChangeNotifier {
         id: uid,
         nom: cleanNom,
         prenom: cleanPrenom,
+        cin: cleanCin,
         email: cleanEmail,
         numeroCarte: tempCard,
-        role: 'Client',
+        role: assignedRole,
       );
 
       if (firestore != null) {
@@ -264,6 +358,7 @@ class AuthService extends ChangeNotifier {
       }
 
       VeloSfDataService.instance.submitSubscriptionApplication(
+        userId: uid,
         fullName: '$cleanPrenom $cleanNom',
         cin: cleanCin,
         email: cleanEmail,
@@ -279,8 +374,28 @@ class AuthService extends ChangeNotifier {
       notifyListeners();
       return null;
     } catch (e) {
-      // Fallback local si Firebase Auth est hors-ligne ou déjà utilisé en mode démo
+      if (e is FirebaseAuthException && e.code == 'email-already-in-use') {
+        _isLoading = false;
+        notifyListeners();
+        return 'Cette adresse e-mail est déjà utilisée.';
+      }
+      if (e is FirebaseAuthException && e.code == 'weak-password') {
+        _isLoading = false;
+        notifyListeners();
+        return 'Mot de passe trop faible (minimum 6 caractères).';
+      }
+      // Fallback local si Firebase Auth est hors-ligne en mode démo
+      final fallbackUser = UtilisateurModel(
+        id: uid,
+        nom: cleanNom,
+        prenom: cleanPrenom,
+        cin: cleanCin,
+        email: cleanEmail,
+        numeroCarte: tempCard,
+        role: assignedRole,
+      );
       VeloSfDataService.instance.submitSubscriptionApplication(
+        userId: uid,
         fullName: '$cleanPrenom $cleanNom',
         cin: cleanCin,
         email: cleanEmail,
@@ -288,11 +403,9 @@ class AuthService extends ChangeNotifier {
         formula: formula,
         desiredPin: cleanPass,
       );
+      setDemonstrationUser(fallbackUser);
       _isLoading = false;
       notifyListeners();
-      if (e is FirebaseAuthException && e.code == 'email-already-in-use') {
-        return 'Cette adresse e-mail est déjà utilisée.';
-      }
       return null;
     }
   }
@@ -443,7 +556,7 @@ class AuthService extends ChangeNotifier {
       case UserRole.technician:
         return 'Technicien';
       case UserRole.subscriber:
-        return 'Client';
+        return 'Abonné';
       case UserRole.occasional:
         return 'Occasionnel';
     }

@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../models/app_models.dart';
 import '../models/velo_model.dart';
 
 class VeloService {
@@ -14,12 +15,14 @@ class VeloService {
     });
   }
 
-  /// Ajouter un vélo (US 2 & US 5)
+  /// Ajouter un vélo (US 2 & US 5 + Diagramme : numSérie, couleur, état, dateAcquisition, TypeVélo, Fournisseur, 0..1 Station)
   /// Vérifie l'unicité du numéro de série (Tableau 3.3, Exception E1)
   Future<String?> ajouterVelo({
     required String numeroSerie,
     required String couleur,
+    String? codeType,
     required String type,
+    DateTime? dateAcquisition,
     required String stationId,
     required String stationNom,
     required String fournisseurId,
@@ -29,7 +32,6 @@ class VeloService {
     if (cleanSerie.isEmpty ||
         couleur.trim().isEmpty ||
         type.trim().isEmpty ||
-        stationId.trim().isEmpty ||
         fournisseurId.trim().isEmpty) {
       return "Veuillez saisir tous les champs";
     }
@@ -45,12 +47,17 @@ class VeloService {
         return "Numéro de série déjà existant";
       }
 
+      final acqDate = dateAcquisition ?? DateTime.now();
+      final resolvedCodeType = codeType ?? TypeVeloModel.inferCodeType(type);
+
       // Enregistrement avec l'état 'disponible' par défaut
       await _velosCollection.add({
         'numeroSerie': cleanSerie,
         'couleur': couleur.trim(),
+        'codeType': resolvedCodeType,
         'type': type.trim(),
         'etat': 'disponible',
+        'dateAcquisition': acqDate.toIso8601String(),
         'stationId': stationId,
         'stationNom': stationNom,
         'fournisseurId': fournisseurId,
@@ -69,8 +76,10 @@ class VeloService {
     required String id,
     required String numeroSerie,
     required String couleur,
+    String? codeType,
     required String type,
     required String etat,
+    DateTime? dateAcquisition,
     required String stationId,
     required String stationNom,
     required String fournisseurId,
@@ -88,11 +97,14 @@ class VeloService {
         }
       }
 
+      final resolvedCodeType = codeType ?? TypeVeloModel.inferCodeType(type);
       await _velosCollection.doc(id).update({
         'numeroSerie': numeroSerie.trim(),
         'couleur': couleur.trim(),
+        'codeType': resolvedCodeType,
         'type': type.trim(),
         'etat': etat,
+        if (dateAcquisition != null) 'dateAcquisition': dateAcquisition.toIso8601String(),
         'stationId': stationId,
         'stationNom': stationNom,
         'fournisseurId': fournisseurId,

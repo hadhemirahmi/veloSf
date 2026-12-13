@@ -26,6 +26,7 @@ class _RoutesAndMissionsScreenState extends State<RoutesAndMissionsScreen>
 
   String? _missionRoute;
   String? _missionTruck;
+  String? _missionTechId;
   final _missionTechController = TextEditingController(text: 'Ahmed Karray');
   String _missionType = 'Rééquilibrage des stations';
 
@@ -202,66 +203,96 @@ class _RoutesAndMissionsScreenState extends State<RoutesAndMissionsScreen>
     if (_missionTruck == null || !data.trucks.any((t) => t.id == _missionTruck)) {
       _missionTruck = data.trucks.isNotEmpty ? data.trucks.first.id : null;
     }
+    if (data.technicians.isNotEmpty &&
+        (_missionTechId == null || !data.technicians.any((t) => t.idTechnicien == _missionTechId))) {
+      _missionTechId = data.technicians.first.idTechnicien;
+      _missionTechController.text = data.technicians.first.fullName;
+    }
 
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(tr('createMission')),
-        content: SingleChildScrollView(
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text("Choisir l'itinéraire"),
-            DropdownButtonFormField<String>(
-              isExpanded: true,
-              initialValue: _missionRoute,
-              items: data.routes.map((r) => DropdownMenuItem(value: r.id, child: Text(r.name, overflow: TextOverflow.ellipsis))).toList(),
-              onChanged: (val) { if (val != null) _missionRoute = val; },
-            ),
-            const SizedBox(height: 12),
-            const Text('Camion affecté'),
-            DropdownButtonFormField<String>(
-              isExpanded: true,
-              initialValue: _missionTruck,
-              items: data.trucks.map((t) => DropdownMenuItem(value: t.id, child: Text('${t.modelName} (${t.capacity} pl.)', overflow: TextOverflow.ellipsis))).toList(),
-              onChanged: (val) { if (val != null) _missionTruck = val; },
-            ),
-            const SizedBox(height: 12),
-            const Text('Technicien assigné'),
-            TextField(controller: _missionTechController),
-            const SizedBox(height: 12),
-            const Text('Type de mission'),
-            DropdownButtonFormField<String>(
-              isExpanded: true,
-              initialValue: _missionType,
-              items: ['Rééquilibrage des stations', 'Rapatriement pour réparation'].map((t) => DropdownMenuItem(value: t, child: Text(t, overflow: TextOverflow.ellipsis))).toList(),
-              onChanged: (val) { if (val != null) _missionType = val; },
-            ),
-          ]),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('cancel'))),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: AppTheme.accentOrange),
-            onPressed: () {
-              final techErr = Validators.validateRequired(_missionTechController.text, "Le nom du technicien");
-              if (techErr != null) {
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(techErr)));
-                return;
-              }
-              if (_missionRoute == null || _missionTruck == null) {
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Veuillez sélectionner un itinéraire et un camion.')));
-                return;
-              }
-              data.assignMission(
-                routeId: _missionRoute!,
-                truckId: _missionTruck!,
-                technicianName: _missionTechController.text.trim(),
-                type: _missionType,
-              );
-              Navigator.pop(ctx);
-            },
-            child: Text(tr('confirm')),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: Text(tr('createMission')),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text("Choisir l'itinéraire"),
+              DropdownButtonFormField<String>(
+                isExpanded: true,
+                initialValue: _missionRoute,
+                items: data.routes.map((r) => DropdownMenuItem(value: r.id, child: Text('${r.numItineraire} - ${r.name}', overflow: TextOverflow.ellipsis))).toList(),
+                onChanged: (val) { if (val != null) setDialogState(() => _missionRoute = val); },
+              ),
+              const SizedBox(height: 12),
+              const Text('Camion affecté'),
+              DropdownButtonFormField<String>(
+                isExpanded: true,
+                initialValue: _missionTruck,
+                items: data.trucks.map((t) => DropdownMenuItem(value: t.id, child: Text('${t.matricule} • ${t.modelName} (${t.capacite} pl.)', overflow: TextOverflow.ellipsis))).toList(),
+                onChanged: (val) { if (val != null) setDialogState(() => _missionTruck = val); },
+              ),
+              const SizedBox(height: 12),
+              const Text('Technicien assigné'),
+              if (data.technicians.isNotEmpty) ...[
+                DropdownButtonFormField<String>(
+                  isExpanded: true,
+                  initialValue: _missionTechId,
+                  items: data.technicians
+                      .map((t) => DropdownMenuItem(
+                            value: t.idTechnicien,
+                            child: Text('${t.fullName} — ${t.specialite}', overflow: TextOverflow.ellipsis),
+                          ))
+                      .toList(),
+                  onChanged: (val) {
+                    if (val != null) {
+                      final tech = data.technicians.firstWhere((t) => t.idTechnicien == val);
+                      setDialogState(() {
+                        _missionTechId = val;
+                        _missionTechController.text = tech.fullName;
+                      });
+                    }
+                  },
+                ),
+                const SizedBox(height: 8),
+              ],
+              TextField(controller: _missionTechController),
+              const SizedBox(height: 12),
+              const Text('Type de mission'),
+              DropdownButtonFormField<String>(
+                isExpanded: true,
+                initialValue: _missionType,
+                items: ['Rééquilibrage des stations', 'Rapatriement pour réparation'].map((t) => DropdownMenuItem(value: t, child: Text(t, overflow: TextOverflow.ellipsis))).toList(),
+                onChanged: (val) { if (val != null) setDialogState(() => _missionType = val); },
+              ),
+            ]),
           ),
-        ],
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('cancel'))),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: AppTheme.accentOrange),
+              onPressed: () {
+                final techErr = Validators.validateRequired(_missionTechController.text, "Le nom du technicien");
+                if (techErr != null) {
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(techErr)));
+                  return;
+                }
+                if (_missionRoute == null || _missionTruck == null) {
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Veuillez sélectionner un itinéraire et un camion.')));
+                  return;
+                }
+                data.assignMission(
+                  routeId: _missionRoute!,
+                  truckId: _missionTruck!,
+                  technicianId: _missionTechId ?? '',
+                  technicianName: _missionTechController.text.trim(),
+                  type: _missionType,
+                );
+                Navigator.pop(ctx);
+              },
+              child: Text(tr('confirm')),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -332,19 +363,22 @@ class _RoutesAndMissionsScreenState extends State<RoutesAndMissionsScreen>
           )
         else
           ...data.routes.map((route) {
-            final srcMatches = data.stations.where((s) => s.id == route.sourceStationId);
-            final dstMatches = data.stations.where((s) => s.id == route.destStationId);
-            final srcName = srcMatches.isNotEmpty ? srcMatches.first.name : route.sourceStationId;
-            final dstName = dstMatches.isNotEmpty ? dstMatches.first.name : route.destStationId;
             final truck = data.trucks.where((t) => t.id == route.truckId).firstOrNull;
             final truckName = truck != null ? truck.modelName : 'Camion non assigné';
+
+            final etapesSummary = route.etapes.map((e) {
+              final stName = data.stations.where((s) => s.id == e.stationId).map((s) => s.name).firstOrNull ?? e.stationId;
+              return '${e.ordre}. $stName (-${e.nbVelosAPrelever}/+${e.nbVelosADeposer})';
+            }).join(' ➔ ');
+            final dateEditStr = '${route.dateEdition.day.toString().padLeft(2, '0')}/${route.dateEdition.month.toString().padLeft(2, '0')}/${route.dateEdition.year}';
 
             return Card(
               margin: const EdgeInsets.only(bottom: 12),
               child: ListTile(
                 leading: CircleAvatar(backgroundColor: AppTheme.primaryBlue.withValues(alpha: 0.1), child: const Icon(Icons.route, color: AppTheme.primaryBlue)),
-                title: Text(route.name, style: const TextStyle(fontWeight: FontWeight.bold)),
-                subtitle: Text('$srcName ➔ $dstName\nCamion: $truckName • ${route.distanceKm} km (~${route.estimatedMinutes} min)'),
+                title: Text('${route.numItineraire} • ${route.name}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                subtitle: Text('Édition : $dateEditStr • ${route.etapes.length} étapes\n$etapesSummary\nCamion: $truckName • ${route.distanceKm} km (~${route.estimatedMinutes} min)'),
+                isThreeLine: true,
                 trailing: IconButton(icon: const Icon(Icons.delete_outline, color: AppTheme.errorRed), onPressed: () => data.deleteRoute(route.id)),
               ),
             );
@@ -367,70 +401,189 @@ class _RoutesAndMissionsScreenState extends State<RoutesAndMissionsScreen>
     if (safeDest != null) _destStation = safeDest;
     if (safeTruck != null) _assignedTruck = safeTruck;
 
+    final List<EtapeModel> draftEtapes = [
+      if (safeSource != null) EtapeModel(ordre: 1, stationId: safeSource, nbVelosAPrelever: 5, nbVelosADeposer: 0),
+      if (safeDest != null) EtapeModel(ordre: 2, stationId: safeDest, nbVelosAPrelever: 0, nbVelosADeposer: 5),
+    ];
+
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(tr('createRoute')),
-        content: SingleChildScrollView(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            TextField(controller: _routeNameController, decoration: const InputDecoration(labelText: "Nom de l'itinéraire")),
-            const SizedBox(height: 12),
-            DropdownButtonFormField<String>(
-              isExpanded: true,
-              initialValue: safeSource,
-              decoration: InputDecoration(labelText: tr('sourceStation')),
-              items: data.stations.map((s) => DropdownMenuItem(value: s.id, child: Text(s.name, overflow: TextOverflow.ellipsis))).toList(),
-              onChanged: (val) { if (val != null) _sourceStation = val; },
-            ),
-            const SizedBox(height: 12),
-            DropdownButtonFormField<String>(
-              isExpanded: true,
-              initialValue: safeDest,
-              decoration: InputDecoration(labelText: tr('destStation')),
-              items: data.stations.map((s) => DropdownMenuItem(value: s.id, child: Text(s.name, overflow: TextOverflow.ellipsis))).toList(),
-              onChanged: (val) { if (val != null) _destStation = val; },
-            ),
-            const SizedBox(height: 12),
-            DropdownButtonFormField<String>(
-              isExpanded: true,
-              initialValue: safeTruck,
-              decoration: InputDecoration(labelText: tr('truckAssigned')),
-              items: data.trucks.map((t) => DropdownMenuItem(value: t.id, child: Text(t.modelName, overflow: TextOverflow.ellipsis))).toList(),
-              onChanged: (val) { if (val != null) _assignedTruck = val; },
-            ),
-            const SizedBox(height: 12),
-            TextField(controller: _distanceController, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Distance (km)')),
-          ]),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('cancel'))),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: AppTheme.accentOrange),
-            onPressed: () {
-              final nameErr = Validators.validateRequired(_routeNameController.text, "Le nom de l'itinéraire");
-              if (nameErr != null) {
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(nameErr)));
-                return;
-              }
-              final distErr = Validators.validatePositiveNumber(_distanceController.text, "La distance");
-              if (distErr != null) {
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(distErr)));
-                return;
-              }
-
-              data.addRoute(
-                name: _routeNameController.text.trim(),
-                sourceStationId: _sourceStation,
-                destStationId: _destStation,
-                truckId: _assignedTruck,
-                distanceKm: double.tryParse(_distanceController.text.trim().replaceAll(',', '.')) ?? 5.0,
-                estimatedMinutes: int.tryParse(_timeController.text.trim()) ?? 20,
-              );
-              Navigator.pop(ctx);
-            },
-            child: Text(tr('confirm')),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: Text('${tr('createRoute')} (2..* Étapes)'),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              TextField(controller: _routeNameController, decoration: const InputDecoration(labelText: "Nom de l'itinéraire")),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                isExpanded: true,
+                initialValue: safeTruck,
+                decoration: InputDecoration(labelText: tr('truckAssigned')),
+                items: data.trucks.map((t) => DropdownMenuItem(value: t.id, child: Text('${t.matricule} • ${t.modelName}', overflow: TextOverflow.ellipsis))).toList(),
+                onChanged: (val) { if (val != null) setDialogState(() => _assignedTruck = val); },
+              ),
+              const SizedBox(height: 12),
+              TextField(controller: _distanceController, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Distance (km)')),
+              const SizedBox(height: 16),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text('Étapes (${draftEtapes.length} min 2)', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                  TextButton.icon(
+                    onPressed: data.stations.isEmpty
+                        ? null
+                        : () {
+                            setDialogState(() {
+                              draftEtapes.add(
+                                EtapeModel(
+                                  ordre: draftEtapes.length + 1,
+                                  stationId: data.stations.first.id,
+                                  nbVelosAPrelever: 0,
+                                  nbVelosADeposer: 2,
+                                ),
+                              );
+                            });
+                          },
+                    icon: const Icon(Icons.add, size: 16),
+                    label: const Text('Ajouter étape'),
+                  ),
+                ],
+              ),
+              ...List.generate(draftEtapes.length, (i) {
+                final e = draftEtapes[i];
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF8FAFC),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Text('Étape ${i + 1}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                          const Spacer(),
+                          if (draftEtapes.length > 2)
+                            IconButton(
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(),
+                              icon: const Icon(Icons.close, size: 16, color: AppTheme.errorRed),
+                              onPressed: () {
+                                setDialogState(() {
+                                  draftEtapes.removeAt(i);
+                                  for (int j = 0; j < draftEtapes.length; j++) {
+                                    draftEtapes[j] = EtapeModel(
+                                      ordre: j + 1,
+                                      stationId: draftEtapes[j].stationId,
+                                      nbVelosAPrelever: draftEtapes[j].nbVelosAPrelever,
+                                      nbVelosADeposer: draftEtapes[j].nbVelosADeposer,
+                                    );
+                                  }
+                                });
+                              },
+                            ),
+                        ],
+                      ),
+                      DropdownButtonFormField<String>(
+                        isExpanded: true,
+                        initialValue: data.stations.any((s) => s.id == e.stationId) ? e.stationId : (data.stations.isNotEmpty ? data.stations.first.id : null),
+                        items: data.stations.map((s) => DropdownMenuItem(value: s.id, child: Text(s.name, overflow: TextOverflow.ellipsis))).toList(),
+                        onChanged: (val) {
+                          if (val != null) {
+                            setDialogState(() {
+                              draftEtapes[i] = EtapeModel(
+                                ordre: i + 1,
+                                stationId: val,
+                                nbVelosAPrelever: e.nbVelosAPrelever,
+                                nbVelosADeposer: e.nbVelosADeposer,
+                              );
+                            });
+                          }
+                        },
+                      ),
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextFormField(
+                              initialValue: '${e.nbVelosAPrelever}',
+                              keyboardType: TextInputType.number,
+                              decoration: const InputDecoration(labelText: 'À prélever', isDense: true),
+                              onChanged: (val) {
+                                final n = int.tryParse(val) ?? 0;
+                                draftEtapes[i] = EtapeModel(
+                                  ordre: i + 1,
+                                  stationId: draftEtapes[i].stationId,
+                                  nbVelosAPrelever: n < 0 ? 0 : n,
+                                  nbVelosADeposer: draftEtapes[i].nbVelosADeposer,
+                                );
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: TextFormField(
+                              initialValue: '${e.nbVelosADeposer}',
+                              keyboardType: TextInputType.number,
+                              decoration: const InputDecoration(labelText: 'À déposer', isDense: true),
+                              onChanged: (val) {
+                                final n = int.tryParse(val) ?? 0;
+                                draftEtapes[i] = EtapeModel(
+                                  ordre: i + 1,
+                                  stationId: draftEtapes[i].stationId,
+                                  nbVelosAPrelever: draftEtapes[i].nbVelosAPrelever,
+                                  nbVelosADeposer: n < 0 ? 0 : n,
+                                );
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                );
+              }),
+            ]),
           ),
-        ],
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('cancel'))),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: AppTheme.accentOrange),
+              onPressed: () {
+                final nameErr = Validators.validateRequired(_routeNameController.text, "Le nom de l'itinéraire");
+                if (nameErr != null) {
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(nameErr)));
+                  return;
+                }
+                final distErr = Validators.validatePositiveNumber(_distanceController.text, "La distance");
+                if (distErr != null) {
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(distErr)));
+                  return;
+                }
+                if (draftEtapes.length < 2) {
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Un itinéraire doit comprendre au moins 2 étapes.')));
+                  return;
+                }
+
+                data.addRoute(
+                  name: _routeNameController.text.trim(),
+                  sourceStationId: draftEtapes.first.stationId,
+                  destStationId: draftEtapes.last.stationId,
+                  etapes: draftEtapes,
+                  dateEdition: DateTime.now(),
+                  truckId: _assignedTruck,
+                  distanceKm: double.tryParse(_distanceController.text.trim().replaceAll(',', '.')) ?? 5.0,
+                  estimatedMinutes: int.tryParse(_timeController.text.trim()) ?? 20,
+                );
+                Navigator.pop(ctx);
+              },
+              child: Text(tr('confirm')),
+            ),
+          ],
+        ),
       ),
     );
   }

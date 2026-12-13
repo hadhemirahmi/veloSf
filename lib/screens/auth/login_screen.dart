@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../l10n/app_translations.dart';
+import '../../models/app_models.dart';
 import '../../services/auth_service.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/validators.dart';
@@ -8,7 +9,12 @@ import '../../widgets/velosf_logo.dart';
 
 class LoginScreen extends StatefulWidget {
   final bool initialSignupMode;
-  const LoginScreen({super.key, this.initialSignupMode = false});
+  final String? initialFormula;
+  const LoginScreen({
+    super.key,
+    this.initialSignupMode = false,
+    this.initialFormula,
+  });
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -26,7 +32,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _cinController = TextEditingController();
   final _phoneController = TextEditingController();
   final _signupPassController = TextEditingController();
-  String _selectedFormula = 'Annuel - 45 DT';
+  late String _selectedFormula;
 
   late bool _isSignupMode;
   bool _obscurePin = true;
@@ -37,6 +43,10 @@ class _LoginScreenState extends State<LoginScreen> {
   void initState() {
     super.initState();
     _isSignupMode = widget.initialSignupMode;
+    _selectedFormula = (widget.initialFormula != null &&
+            SubscriptionPlans.allFormulas.contains(widget.initialFormula))
+        ? widget.initialFormula!
+        : SubscriptionPlans.longTermFormulas[1];
   }
 
   @override
@@ -472,19 +482,66 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
+                      isExpanded: true,
                       initialValue: _selectedFormula,
                       decoration: const InputDecoration(
-                        labelText: "Formule d'abonnement",
+                        labelText: "Formule d'abonnement *",
                         prefixIcon: Icon(Icons.card_membership_outlined, size: 18),
                       ),
-                      items: const [
-                        DropdownMenuItem(value: 'Annuel - 45 DT', child: Text('Annuel - 45 DT')),
-                        DropdownMenuItem(value: 'Mensuel - 12 DT', child: Text('Mensuel - 12 DT')),
-                        DropdownMenuItem(value: 'Étudiant - 25 DT', child: Text('Étudiant - 25 DT')),
-                      ],
+                      items: SubscriptionPlans.allFormulas.map((f) {
+                        final isShort = SubscriptionPlans.isShortTermFormula(f);
+                        return DropdownMenuItem(
+                          value: f,
+                          child: Text(
+                            isShort
+                                ? '$f (Courte durée → Occasionnel)'
+                                : '$f (Longue durée → Abonné)',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        );
+                      }).toList(),
                       onChanged: (v) {
                         if (v != null) setState(() => _selectedFormula = v);
                       },
+                    ),
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: (SubscriptionPlans.isShortTermFormula(_selectedFormula)
+                                ? AppTheme.successGreen
+                                : AppTheme.primaryBlue)
+                            .withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: (SubscriptionPlans.isShortTermFormula(_selectedFormula)
+                                  ? AppTheme.successGreen
+                                  : AppTheme.primaryBlue)
+                              .withValues(alpha: 0.35),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            SubscriptionPlans.isShortTermFormula(_selectedFormula)
+                                ? Icons.schedule
+                                : Icons.workspace_premium_outlined,
+                            size: 18,
+                            color: SubscriptionPlans.isShortTermFormula(_selectedFormula)
+                                ? AppTheme.successGreen
+                                : AppTheme.primaryBlue,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              SubscriptionPlans.isShortTermFormula(_selectedFormula)
+                                  ? 'Abonnement courte durée : vous devenez Utilisateur Occasionnel (carte CDD).'
+                                  : 'Abonnement longue durée : vous devenez Utilisateur Abonné (carte VS).',
+                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                     const SizedBox(height: 12),
                     TextFormField(

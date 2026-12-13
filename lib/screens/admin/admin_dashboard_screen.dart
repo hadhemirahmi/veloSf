@@ -20,6 +20,7 @@ class AdminDashboardScreen extends StatelessWidget {
     final availableBikes = data.bikes.where((b) => b.status == BikeStatus.disponible).length;
     final activeRentals = data.locations.where((l) => l.isEnCours).length;
     final brokenBikes = data.bikes.where((b) => b.status == BikeStatus.enPanne).length;
+    final openComplaints = data.complaints.where((c) => c.status == ComplaintStatus.ouverte).length;
     final pendingSubs = data.subscriptions.where((s) => s.status == SubscriptionStatus.enAttente).length;
 
     return AppShell(
@@ -81,7 +82,7 @@ class AdminDashboardScreen extends StatelessWidget {
                       width: cardWidth,
                       title: tr('maintenancePannes'),
                       value: '$brokenBikes',
-                      subtitle: '${data.complaints.length} réclamations ouvertes',
+                      subtitle: '$openComplaints réclamations ouvertes',
                       icon: Icons.handyman_outlined,
                       accentColor: AppTheme.errorRed,
                       bgTint: AppTheme.redTint,
@@ -101,7 +102,51 @@ class AdminDashboardScreen extends StatelessWidget {
                 );
               },
             ),
-            const SizedBox(height: 28),
+            const SizedBox(height: 20),
+            if (pendingSubs > 0) ...[
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: AppTheme.orangeTint,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: AppTheme.accentOrange.withValues(alpha: 0.45)),
+                ),
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 12,
+                  runSpacing: 8,
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.how_to_reg_outlined, color: AppTheme.accentOrange),
+                        const SizedBox(width: 10),
+                        Flexible(
+                          child: Text(
+                            '$pendingSubs demande(s) d\'abonnement (courte ou longue durée) en attente de validation.',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: AppTheme.textDark,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppTheme.accentOrange,
+                        foregroundColor: Colors.white,
+                      ),
+                      onPressed: () => Navigator.pushNamed(context, '/subscriptions'),
+                      child: const Text('Valider maintenant'),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+            ],
 
             // Modules Opérationnels
             Text(

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../models/app_models.dart';
 import '../../models/velo_model.dart';
 import '../../models/fournisseur_model.dart';
 import '../../services/data_service.dart';
@@ -43,7 +44,11 @@ class _GestionVelosScreenState extends State<GestionVelosScreen> {
     final stations = VeloSfDataService.instance.stations;
     final serieController = TextEditingController();
     final couleurController = TextEditingController();
-    final typeController = TextEditingController(text: 'Ville');
+    final bikeTypes = VeloSfDataService.instance.bikeTypes.isNotEmpty
+        ? VeloSfDataService.instance.bikeTypes
+        : TypeVeloModel.defaultTypes;
+    TypeVeloModel selectedTypeModel = bikeTypes.first;
+    DateTime selectedAcquisitionDate = DateTime.now();
     String? selectedStationId = stations.isNotEmpty ? stations.first.id : null;
     String? selectedFournisseurId =
         _fournisseurs.isNotEmpty ? _fournisseurs.first.id : null;
@@ -97,26 +102,54 @@ class _GestionVelosScreenState extends State<GestionVelosScreen> {
                       ),
                       const SizedBox(height: 14),
 
-                      // Type de vélo
+                      // Type de vélo (Diagramme : TypeVélo.codeType & libellé)
                       const Text('Type de vélo *',
                           style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
                       const SizedBox(height: 6),
                       DropdownButtonFormField<String>(
-                        initialValue: typeController.text,
-                        items: const [
-                          DropdownMenuItem(value: 'Ville', child: Text('Ville')),
-                          DropdownMenuItem(value: 'VTT', child: Text('VTT')),
-                          DropdownMenuItem(
-                              value: 'Électrique', child: Text('Électrique')),
-                        ],
+                        initialValue: selectedTypeModel.codeType,
+                        items: bikeTypes.map((t) {
+                          return DropdownMenuItem(
+                            value: t.codeType,
+                            child: Text('${t.libelle} (${t.codeType})'),
+                          );
+                        }).toList(),
                         onChanged: (val) {
                           if (val != null) {
-                            setDialogState(() => typeController.text = val);
+                            setDialogState(() {
+                              selectedTypeModel = bikeTypes.firstWhere(
+                                (t) => t.codeType == val,
+                                orElse: () => bikeTypes.first,
+                              );
+                            });
                           }
                         },
                         decoration: const InputDecoration(
                           border: OutlineInputBorder(),
                           isDense: true,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+
+                      // Date d'acquisition (Diagramme : Vélo.dateAcquisition)
+                      const Text('Date d\'acquisition *',
+                          style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                      const SizedBox(height: 6),
+                      OutlinedButton.icon(
+                        onPressed: () async {
+                          final picked = await showDatePicker(
+                            context: context,
+                            initialDate: selectedAcquisitionDate,
+                            firstDate: DateTime(2020),
+                            lastDate: DateTime.now().add(const Duration(days: 30)),
+                          );
+                          if (picked != null) {
+                            setDialogState(() => selectedAcquisitionDate = picked);
+                          }
+                        },
+                        icon: const Icon(Icons.calendar_today, size: 16),
+                        label: Text(
+                          '${selectedAcquisitionDate.day.toString().padLeft(2, '0')}/${selectedAcquisitionDate.month.toString().padLeft(2, '0')}/${selectedAcquisitionDate.year}',
                         ),
                       ),
                       const SizedBox(height: 14),
@@ -229,7 +262,9 @@ class _GestionVelosScreenState extends State<GestionVelosScreen> {
                     final err = await _veloService.ajouterVelo(
                       numeroSerie: serieController.text,
                       couleur: couleurController.text,
-                      type: typeController.text,
+                      codeType: selectedTypeModel.codeType,
+                      type: selectedTypeModel.libelle,
+                      dateAcquisition: selectedAcquisitionDate,
                       stationId: selectedStationId!,
                       stationNom: stationNom,
                       fournisseurId: selectedFournisseurId!,
@@ -264,7 +299,13 @@ class _GestionVelosScreenState extends State<GestionVelosScreen> {
   void _ouvrirDialogueModifierVelo(VeloModel velo) {
     final serieController = TextEditingController(text: velo.numeroSerie);
     final couleurController = TextEditingController(text: velo.couleur);
-    String selectedType = velo.type;
+    final bikeTypes = VeloSfDataService.instance.bikeTypes.isNotEmpty
+        ? VeloSfDataService.instance.bikeTypes
+        : TypeVeloModel.defaultTypes;
+    String selectedType = bikeTypes.any((t) => t.libelle == velo.type)
+        ? velo.type
+        : bikeTypes.first.libelle;
+    DateTime selectedAcquisitionDate = velo.dateAcquisition;
     String selectedEtat = velo.etat;
     String selectedStationId = velo.stationId;
     String selectedFournisseurId = velo.fournisseurId;
@@ -304,18 +345,39 @@ class _GestionVelosScreenState extends State<GestionVelosScreen> {
                       const SizedBox(height: 12),
                       DropdownButtonFormField<String>(
                         initialValue: selectedType,
-                        items: const [
-                          DropdownMenuItem(value: 'Ville', child: Text('Ville')),
-                          DropdownMenuItem(value: 'VTT', child: Text('VTT')),
-                          DropdownMenuItem(
-                              value: 'Électrique', child: Text('Électrique')),
-                        ],
+                        items: bikeTypes
+                            .map((t) => DropdownMenuItem(
+                                  value: t.libelle,
+                                  child: Text('${t.libelle} (${t.codeType})'),
+                                ))
+                            .toList(),
                         onChanged: (val) {
                           if (val != null) setDialogState(() => selectedType = val);
                         },
                         decoration: const InputDecoration(
-                          labelText: 'Type',
+                          labelText: 'Type (TypeVélo)',
                           border: OutlineInputBorder(),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: OutlinedButton.icon(
+                          onPressed: () async {
+                            final picked = await showDatePicker(
+                              context: context,
+                              initialDate: selectedAcquisitionDate,
+                              firstDate: DateTime(2020),
+                              lastDate: DateTime.now().add(const Duration(days: 30)),
+                            );
+                            if (picked != null) {
+                              setDialogState(() => selectedAcquisitionDate = picked);
+                            }
+                          },
+                          icon: const Icon(Icons.calendar_today, size: 16),
+                          label: Text(
+                            'Acquisition : ${selectedAcquisitionDate.day.toString().padLeft(2, '0')}/${selectedAcquisitionDate.month.toString().padLeft(2, '0')}/${selectedAcquisitionDate.year}',
+                          ),
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -404,8 +466,10 @@ class _GestionVelosScreenState extends State<GestionVelosScreen> {
                       id: velo.id,
                       numeroSerie: serieController.text,
                       couleur: couleurController.text,
+                      codeType: TypeVeloModel.inferCodeType(selectedType),
                       type: selectedType,
                       etat: selectedEtat,
+                      dateAcquisition: selectedAcquisitionDate,
                       stationId: selectedStationId,
                       stationNom: stationNom,
                       fournisseurId: selectedFournisseurId,

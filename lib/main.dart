@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 import 'l10n/app_translations.dart';
+import 'models/app_models.dart';
 import 'screens/home_screen.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/onboarding_screen.dart';
@@ -42,9 +43,10 @@ void main() async {
   await VeloSfDataService.instance.loadFromFirestore();
   VeloSfDataService.instance.startFirestoreSync();
 
-  // 4. Restauration de la session JWT si valide
+  // 4. Restauration de la session JWT si valide + synchronisation Firestore
   final authService = AuthService();
   authService.restoreSessionFromJwt();
+  await authService.refreshCurrentUserFromFirestore();
 
   runApp(
     MultiProvider(
@@ -89,19 +91,43 @@ class VeloSfApp extends StatelessWidget {
             '/landing': (context) => const LandingPageScreen(),
             '/home': (context) => const RequireAuthGuard(child: HomeScreen()),
             '/login': (context) => const LoginScreen(),
-            '/admin': (context) => const RequireAuthGuard(child: AdminDashboardScreen()),
-            '/technician': (context) => const RequireAuthGuard(child: TechnicianDashboardScreen()),
-            '/users': (context) => const RequireAuthGuard(child: UsersManagementScreen()),
+            '/admin': (context) => const RequireRoleGuard(
+                  allowedRoles: [UserRole.admin],
+                  child: AdminDashboardScreen(),
+                ),
+            '/technician': (context) => const RequireRoleGuard(
+                  allowedRoles: [UserRole.admin, UserRole.technician],
+                  child: TechnicianDashboardScreen(),
+                ),
+            '/users': (context) => const RequireRoleGuard(
+                  allowedRoles: [UserRole.admin],
+                  child: UsersManagementScreen(),
+                ),
             '/client': (context) => const RequireAuthGuard(child: ClientHomeScreen()),
-            '/velos': (context) => const RequireAuthGuard(child: GestionVelosScreen()),
-            '/fournisseurs': (context) => const RequireAuthGuard(child: GestionFournisseursScreen()),
+            '/velos': (context) => const RequireRoleGuard(
+                  allowedRoles: [UserRole.admin, UserRole.technician],
+                  child: GestionVelosScreen(),
+                ),
+            '/fournisseurs': (context) => const RequireRoleGuard(
+                  allowedRoles: [UserRole.admin],
+                  child: GestionFournisseursScreen(),
+                ),
             '/stations': (context) => const RequireAuthGuard(child: ConsultationStationsScreen()),
             '/rental': (context) => const RequireAuthGuard(child: RentalScreen()),
             '/return': (context) => const RequireAuthGuard(child: ReturnBikeScreen()),
-            '/maintenance': (context) => const RequireAuthGuard(child: MaintenanceScreen()),
-            '/routes': (context) => const RequireAuthGuard(child: RoutesAndMissionsScreen()),
+            '/maintenance': (context) => const RequireRoleGuard(
+                  allowedRoles: [UserRole.admin, UserRole.technician],
+                  child: MaintenanceScreen(),
+                ),
+            '/routes': (context) => const RequireRoleGuard(
+                  allowedRoles: [UserRole.admin, UserRole.technician],
+                  child: RoutesAndMissionsScreen(),
+                ),
             '/subscriptions': (context) => const RequireAuthGuard(child: SubscriptionsAndMovementsScreen()),
-            '/planifier-reparation': (context) => const RequireAuthGuard(child: PlanifierReparationScreen()),
+            '/planifier-reparation': (context) => const RequireRoleGuard(
+                  allowedRoles: [UserRole.admin, UserRole.technician],
+                  child: PlanifierReparationScreen(),
+                ),
           },
         );
       },
@@ -159,6 +185,30 @@ class RequireAuthGuard extends StatelessWidget {
     final auth = context.watch<AuthService>();
     if (!auth.isAuthenticated) {
       return const LoginScreen();
+    }
+    return child;
+  }
+}
+
+/// Restreint l'accès aux routes sensibles selon le rôle (Admin / Technicien).
+class RequireRoleGuard extends StatelessWidget {
+  final List<UserRole> allowedRoles;
+  final Widget child;
+
+  const RequireRoleGuard({
+    super.key,
+    required this.allowedRoles,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final auth = context.watch<AuthService>();
+    if (!auth.isAuthenticated) {
+      return const LoginScreen();
+    }
+    if (!allowedRoles.contains(auth.activeUserRole)) {
+      return const HomeScreen();
     }
     return child;
   }

@@ -10,8 +10,8 @@ import '../utils/validators.dart';
 import '../widgets/app_shell.dart';
 
 class RentalScreen extends StatefulWidget {
-  final int initialTabIndex;
-  const RentalScreen({super.key, this.initialTabIndex = 0});
+  final int? initialTabIndex;
+  const RentalScreen({super.key, this.initialTabIndex});
 
   @override
   State<RentalScreen> createState() => _RentalScreenState();
@@ -23,10 +23,12 @@ class _RentalScreenState extends State<RentalScreen> with SingleTickerProviderSt
   @override
   void initState() {
     super.initState();
+    final role = context.read<AuthService>().activeUserRole;
+    final defaultIndex = widget.initialTabIndex ?? (role == UserRole.occasional ? 1 : 0);
     _tabController = TabController(
       length: 4,
       vsync: this,
-      initialIndex: widget.initialTabIndex.clamp(0, 3),
+      initialIndex: defaultIndex.clamp(0, 3),
     );
   }
 
@@ -210,6 +212,8 @@ class _AbonneRentalTabState extends State<_AbonneRentalTab> {
   @override
   Widget build(BuildContext context) {
     final data = context.watch<VeloSfDataService>();
+    final role = context.watch<AuthService>().activeUserRole;
+    final canUseSubscriberRental = role == UserRole.subscriber || role == UserRole.admin;
     final tr = context.watch<LocalizationService>().tr;
     final safeStationId = data.stations.any((s) => s.id == _selectedStationId)
         ? _selectedStationId
@@ -231,6 +235,49 @@ class _AbonneRentalTabState extends State<_AbonneRentalTab> {
               color: AppTheme.primaryBlue,
             ),
             const SizedBox(height: 16),
+            if (!canUseSubscriberRental) ...[
+              Container(
+                margin: const EdgeInsets.only(bottom: 16),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: AppTheme.orangeTint,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppTheme.accentOrange),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Row(
+                      children: [
+                        Icon(Icons.lock_outline, color: AppTheme.accentOrange),
+                        SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Réservé aux Utilisateurs Abonnés (Abonnement longue durée)',
+                            style: TextStyle(fontWeight: FontWeight.bold, color: AppTheme.textDark),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    const Text(
+                      'Un utilisateur devient Abonné uniquement après avoir passé un abonnement longue durée (Mensuel ou Annuel). Utilisez l\'onglet Occasionnel ou souscrivez un abonnement.',
+                      style: TextStyle(fontSize: 12.5, color: AppTheme.textDark),
+                    ),
+                    const SizedBox(height: 10),
+                    ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppTheme.primaryBlue,
+                        foregroundColor: Colors.white,
+                      ),
+                      onPressed: () => Navigator.pushReplacementNamed(context, '/subscriptions'),
+                      icon: const Icon(Icons.card_membership_outlined, size: 18),
+                      label: const Text('Passer un abonnement longue durée'),
+                    ),
+                  ],
+                ),
+              ),
+            ],
 
             // Token JWT Status banner
             if (JwtService.instance.getActiveToken() != null)
@@ -330,7 +377,7 @@ class _AbonneRentalTabState extends State<_AbonneRentalTab> {
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
                       isExpanded: true,
-                      value: safeStationId,
+                      initialValue: safeStationId,
                       decoration: InputDecoration(
                         labelText: tr('departStation'),
                         prefixIcon: const Icon(Icons.storefront_outlined),
@@ -426,7 +473,7 @@ class _AbonneRentalTabState extends State<_AbonneRentalTab> {
                           tr('unlockAndRent'),
                           style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
                         ),
-                        onPressed: _handleRental,
+                        onPressed: canUseSubscriberRental ? _handleRental : null,
                       ),
                     ),
                   ],
@@ -603,6 +650,8 @@ class _OccasionnelRentalTabState extends State<_OccasionnelRentalTab> {
   @override
   Widget build(BuildContext context) {
     final data = context.watch<VeloSfDataService>();
+    final role = context.watch<AuthService>().activeUserRole;
+    final canUseOccasionalPass = role == UserRole.occasional || role == UserRole.admin;
     final tr = context.watch<LocalizationService>().tr;
     final safeStationDepart = data.stations.any((s) => s.id == _stationDepartId)
         ? _stationDepartId
@@ -623,6 +672,49 @@ class _OccasionnelRentalTabState extends State<_OccasionnelRentalTab> {
               color: AppTheme.royalBlue,
             ),
             const SizedBox(height: 16),
+            if (!canUseOccasionalPass) ...[
+              Container(
+                margin: const EdgeInsets.only(bottom: 16),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: AppTheme.blueTint,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppTheme.royalBlue),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Row(
+                      children: [
+                        Icon(Icons.info_outline, color: AppTheme.royalBlue),
+                        SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Réservé aux Utilisateurs Occasionnels (Pass Courte Durée)',
+                            style: TextStyle(fontWeight: FontWeight.bold, color: AppTheme.textDark),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    const Text(
+                      'Vous avez un abonnement longue durée (Abonné). Utilisez l\'onglet « Abonné » sans caution de 50 DT, ou passez un abonnement courte durée dans Abonnements pour devenir Utilisateur Occasionnel.',
+                      style: TextStyle(fontSize: 12.5, color: AppTheme.textDark),
+                    ),
+                    const SizedBox(height: 10),
+                    ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppTheme.royalBlue,
+                        foregroundColor: Colors.white,
+                      ),
+                      onPressed: () => Navigator.pushReplacementNamed(context, '/subscriptions'),
+                      icon: const Icon(Icons.schedule, size: 18),
+                      label: const Text('Passer un abonnement courte durée'),
+                    ),
+                  ],
+                ),
+              ),
+            ],
 
             // Formulaire Identité (US 8)
             Card(
@@ -717,7 +809,7 @@ class _OccasionnelRentalTabState extends State<_OccasionnelRentalTab> {
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
                       isExpanded: true,
-                      value: safeStationDepart,
+                      initialValue: safeStationDepart,
                       decoration: const InputDecoration(
                         labelText: "Station de départ *",
                         prefixIcon: Icon(Icons.flight_takeoff),
@@ -739,7 +831,7 @@ class _OccasionnelRentalTabState extends State<_OccasionnelRentalTab> {
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
                       isExpanded: true,
-                      value: data.stations.any((s) => s.id == _stationDestId)
+                      initialValue: data.stations.any((s) => s.id == _stationDestId)
                           ? _stationDestId
                           : (data.stations.length >= 2
                               ? data.stations[1].id
@@ -900,7 +992,7 @@ class _OccasionnelRentalTabState extends State<_OccasionnelRentalTab> {
                       : "Payer ${_montantTotal.toStringAsFixed(1)} DT & Déverrouiller (US 10)",
                   style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
                 ),
-                onPressed: _isProcessing ? null : _handlePaymentAndUnlock,
+                onPressed: (_isProcessing || !canUseOccasionalPass) ? null : _handlePaymentAndUnlock,
               ),
             ),
 
