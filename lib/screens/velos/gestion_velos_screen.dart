@@ -306,7 +306,7 @@ class _GestionVelosScreenState extends State<GestionVelosScreen> {
         ? velo.type
         : bikeTypes.first.libelle;
     DateTime selectedAcquisitionDate = velo.dateAcquisition;
-    String selectedEtat = velo.etat;
+    String selectedEtat = _normalizeEtat(velo.etat);
     String selectedStationId = velo.stationId;
     String selectedFournisseurId = velo.fournisseurId;
     String? dialogError;
@@ -355,7 +355,7 @@ class _GestionVelosScreenState extends State<GestionVelosScreen> {
                           if (val != null) setDialogState(() => selectedType = val);
                         },
                         decoration: const InputDecoration(
-                          labelText: 'Type (TypeVélo)',
+                          labelText: 'Type de vélo',
                           border: OutlineInputBorder(),
                         ),
                       ),
@@ -389,6 +389,9 @@ class _GestionVelosScreenState extends State<GestionVelosScreen> {
                           DropdownMenuItem(value: 'loué', child: Text('loué')),
                           DropdownMenuItem(
                               value: 'en panne', child: Text('en panne')),
+                          DropdownMenuItem(
+                              value: 'en réparation',
+                              child: Text('en réparation')),
                           DropdownMenuItem(
                               value: 'hors service', child: Text('hors service')),
                         ],
@@ -817,9 +820,34 @@ class _GestionVelosScreenState extends State<GestionVelosScreen> {
     );
   }
 
+  static String _normalizeEtat(String raw) {
+    switch (raw.trim().toLowerCase()) {
+      case 'loue':
+      case 'loué':
+        return 'loué';
+      case 'enpanne':
+      case 'en panne':
+      case 'en_panne':
+        return 'en panne';
+      case 'enreparation':
+      case 'en réparation':
+      case 'en reparation':
+      case 'en_reparation':
+        return 'en réparation';
+      case 'horsservice':
+      case 'hors service':
+      case 'hors_service':
+        return 'hors service';
+      case 'disponible':
+      default:
+        return 'disponible';
+    }
+  }
+
   Widget _buildEtatBadge(String etat) {
+    final normalized = _normalizeEtat(etat);
     Color color;
-    switch (etat.toLowerCase()) {
+    switch (normalized) {
       case 'disponible':
         color = Colors.green;
         break;
@@ -828,6 +856,9 @@ class _GestionVelosScreenState extends State<GestionVelosScreen> {
         break;
       case 'en panne':
         color = Colors.orange;
+        break;
+      case 'en réparation':
+        color = Colors.amber.shade700;
         break;
       case 'hors service':
         color = Colors.red;
@@ -843,7 +874,7 @@ class _GestionVelosScreenState extends State<GestionVelosScreen> {
         border: Border.all(color: color.withValues(alpha: 0.4)),
       ),
       child: Text(
-        etat,
+        normalized,
         style: TextStyle(
           color: color,
           fontWeight: FontWeight.w600,

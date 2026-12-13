@@ -114,7 +114,6 @@ class _AbonneRentalTabState extends State<_AbonneRentalTab> {
   String? _selectedBikeSerial;
   bool _isUnlocked = false;
   LocationModel? _activeLocation;
-  String? _jwtRole;
 
   @override
   void initState() {
@@ -128,7 +127,6 @@ class _AbonneRentalTabState extends State<_AbonneRentalTab> {
     final auth = context.read<AuthService>();
     final payload = JwtService.instance.getActivePayload();
     if (payload != null) {
-      _jwtRole = payload.role;
       if (payload.cardNumber != null && payload.cardNumber!.isNotEmpty) {
         _carteController.text = payload.cardNumber!;
       }
@@ -176,9 +174,11 @@ class _AbonneRentalTabState extends State<_AbonneRentalTab> {
 
     final duration = int.tryParse(_durationController.text.trim()) ?? 2;
 
+    final auth = context.read<AuthService>();
     final location = await data.louerVeloAbonne(
       veloSerialNumber: _selectedBikeSerial!,
       stationDepartId: stationId,
+      utilisateurId: auth.currentUser?.id,
       userIdentifier: _carteController.text.trim(),
       dureeHeures: duration,
     );
@@ -278,46 +278,6 @@ class _AbonneRentalTabState extends State<_AbonneRentalTab> {
                 ),
               ),
             ],
-
-            // Token JWT Status banner
-            if (JwtService.instance.getActiveToken() != null)
-              Container(
-                margin: const EdgeInsets.only(bottom: 16),
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Colors.green.shade50,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: Colors.green.shade300),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.verified_user, color: Colors.green),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            "Session Authentifiée par Jeton JWT Sécurisé",
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              color: Colors.green,
-                              fontSize: 13,
-                            ),
-                          ),
-                          Text(
-                            "Rôle : ${_jwtRole ?? 'Client Abonné'} | Jeton actif vérifié",
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: Colors.green.shade800,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
 
             // Rental form
             Card(
@@ -618,7 +578,9 @@ class _OccasionnelRentalTabState extends State<_OccasionnelRentalTab> {
     if (!mounted) return;
     final duration = int.tryParse(_durationController.text.trim()) ?? 1;
 
+    final auth = context.read<AuthService>();
     final location = await data.louerVeloOccasionnel(
+      utilisateurId: auth.currentUser?.id,
       nom: _nomController.text.trim(),
       prenom: _prenomController.text.trim(),
       pieceIdentite: _cinController.text.trim(),
@@ -728,7 +690,7 @@ class _OccasionnelRentalTabState extends State<_OccasionnelRentalTab> {
                         Icon(Icons.person_pin, color: AppTheme.primaryBlue),
                         SizedBox(width: 8),
                         Text(
-                          "1. Informations d'Identité (US 8)",
+                          "1. Informations d'Identité",
                           style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                         ),
                       ],
@@ -924,7 +886,7 @@ class _OccasionnelRentalTabState extends State<_OccasionnelRentalTab> {
                         Icon(Icons.payment, color: AppTheme.royalBlue),
                         SizedBox(width: 8),
                         Text(
-                          "3. Facturation & Garantie (US 9)",
+                          "3. Facturation & Garantie",
                           style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppTheme.royalBlue),
                         ),
                       ],
@@ -989,7 +951,7 @@ class _OccasionnelRentalTabState extends State<_OccasionnelRentalTab> {
                 label: Text(
                   _isProcessing
                       ? "Paiement en cours..."
-                      : "Payer ${_montantTotal.toStringAsFixed(1)} DT & Déverrouiller (US 10)",
+                      : "Payer ${_montantTotal.toStringAsFixed(1)} DT & Déverrouiller",
                   style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
                 ),
                 onPressed: (_isProcessing || !canUseOccasionalPass) ? null : _handlePaymentAndUnlock,
@@ -1006,7 +968,7 @@ class _OccasionnelRentalTabState extends State<_OccasionnelRentalTab> {
                   "Carte Courte Durée : ${_completedRental!.carteCourteDuree ?? 'Attribuée'}",
                   "Vélo : ${_completedRental!.veloSerialNumber} (${_completedRental!.isEnCours ? 'Borne déverrouillée' : 'Restitué'})",
                   "Frais réglés : ${_completedRental!.fraisExploitation.toStringAsFixed(1)} DT",
-                  "Garantie : ${_completedRental!.garantie.toStringAsFixed(1)} DT (${_completedRental!.isEnCours ? 'Remboursée à la restitution - US 12' : 'Remboursée'})",
+                  "Garantie : ${_completedRental!.garantie.toStringAsFixed(1)} DT (${_completedRental!.isEnCours ? 'Remboursée à la restitution' : 'Remboursée'})",
                 ],
               ),
               if (_completedRental!.isEnCours) ...[
@@ -1095,9 +1057,14 @@ class _DepotVeloTabState extends State<_DepotVeloTab> {
   @override
   Widget build(BuildContext context) {
     final data = context.watch<VeloSfDataService>();
+    final auth = context.watch<AuthService>();
+    final isAdmin = auth.activeUserRole == UserRole.admin;
 
-    // Locations actives
-    final activeLocations = data.locations.where((l) => l.isEnCours).toList();
+    // Locations actives (toutes pour l'admin, sinon uniquement celles de l'utilisateur connecté)
+    final activeLocations = data
+        .locationsForUser(auth.currentUser, isAdmin: isAdmin)
+        .where((l) => l.isEnCours)
+        .toList();
 
     // Recommandation automatique des stations les plus proches avec places libres (Haversine)
     final recommendedStations = data.stationsLesPlusProches(
@@ -1112,7 +1079,7 @@ class _DepotVeloTabState extends State<_DepotVeloTab> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _buildInfoCard(
-            title: "US 11 : Restitution & Dépôt du Vélo (Abonné)",
+            title: "Restitution & Dépôt du Vélo (Abonné)",
             subtitle: "Calcul géodésique (Haversine) de la station la plus proche disposant de bornes libres pour clôturer la location.",
             icon: Icons.pin_drop_outlined,
             color: AppTheme.secondaryOrange,
@@ -1363,7 +1330,7 @@ class _DepotVeloTabState extends State<_DepotVeloTab> {
           if (_isDeposited) ...[
             const SizedBox(height: 16),
             _buildSuccessBadge(
-              title: "Restitution Confirmée (US 11)",
+              title: "Restitution Confirmée",
               details: const [
                 "Le vélo a été verrouillé dans la borne d'attache.",
                 "La location a été clôturée avec succès.",
@@ -1605,8 +1572,10 @@ class _HistoriqueLocationsTabState extends State<_HistoriqueLocationsTab> {
   @override
   Widget build(BuildContext context) {
     final data = context.watch<VeloSfDataService>();
+    final auth = context.watch<AuthService>();
+    final isAdmin = auth.activeUserRole == UserRole.admin;
     final tr = context.watch<LocalizationService>().tr;
-    final allLocations = data.locations;
+    final allLocations = data.locationsForUser(auth.currentUser, isAdmin: isAdmin);
     final enCoursCount = allLocations.where((l) => l.isEnCours).length;
     final termineesCount = allLocations.where((l) => l.statut == LocationStatus.terminee).length;
 

@@ -27,7 +27,6 @@ class _RoutesAndMissionsScreenState extends State<RoutesAndMissionsScreen>
   String? _missionRoute;
   String? _missionTruck;
   String? _missionTechId;
-  final _missionTechController = TextEditingController(text: 'Ahmed Karray');
   String _missionType = 'Rééquilibrage des stations';
 
   @override
@@ -42,7 +41,6 @@ class _RoutesAndMissionsScreenState extends State<RoutesAndMissionsScreen>
     _routeNameController.dispose();
     _distanceController.dispose();
     _timeController.dispose();
-    _missionTechController.dispose();
     super.dispose();
   }
 
@@ -206,93 +204,96 @@ class _RoutesAndMissionsScreenState extends State<RoutesAndMissionsScreen>
     if (data.technicians.isNotEmpty &&
         (_missionTechId == null || !data.technicians.any((t) => t.idTechnicien == _missionTechId))) {
       _missionTechId = data.technicians.first.idTechnicien;
-      _missionTechController.text = data.technicians.first.fullName;
     }
 
     showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: Text(tr('createMission')),
-          content: SingleChildScrollView(
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text("Choisir l'itinéraire"),
-              DropdownButtonFormField<String>(
-                isExpanded: true,
-                initialValue: _missionRoute,
-                items: data.routes.map((r) => DropdownMenuItem(value: r.id, child: Text('${r.numItineraire} - ${r.name}', overflow: TextOverflow.ellipsis))).toList(),
-                onChanged: (val) { if (val != null) setDialogState(() => _missionRoute = val); },
-              ),
-              const SizedBox(height: 12),
-              const Text('Camion affecté'),
-              DropdownButtonFormField<String>(
-                isExpanded: true,
-                initialValue: _missionTruck,
-                items: data.trucks.map((t) => DropdownMenuItem(value: t.id, child: Text('${t.matricule} • ${t.modelName} (${t.capacite} pl.)', overflow: TextOverflow.ellipsis))).toList(),
-                onChanged: (val) { if (val != null) setDialogState(() => _missionTruck = val); },
-              ),
-              const SizedBox(height: 12),
-              const Text('Technicien assigné'),
-              if (data.technicians.isNotEmpty) ...[
+        builder: (ctx, setDialogState) {
+          final selectedTech = data.technicians.isEmpty
+              ? null
+              : data.technicians.firstWhere(
+                  (t) => t.idTechnicien == _missionTechId,
+                  orElse: () => data.technicians.first,
+                );
+          return AlertDialog(
+            title: Text(tr('createMission')),
+            content: SingleChildScrollView(
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text("Choisir l'itinéraire"),
                 DropdownButtonFormField<String>(
                   isExpanded: true,
-                  initialValue: _missionTechId,
-                  items: data.technicians
-                      .map((t) => DropdownMenuItem(
-                            value: t.idTechnicien,
-                            child: Text('${t.fullName} — ${t.specialite}', overflow: TextOverflow.ellipsis),
-                          ))
-                      .toList(),
-                  onChanged: (val) {
-                    if (val != null) {
-                      final tech = data.technicians.firstWhere((t) => t.idTechnicien == val);
-                      setDialogState(() {
-                        _missionTechId = val;
-                        _missionTechController.text = tech.fullName;
-                      });
-                    }
-                  },
+                  initialValue: _missionRoute,
+                  items: data.routes.map((r) => DropdownMenuItem(value: r.id, child: Text('${r.numItineraire} - ${r.name}', overflow: TextOverflow.ellipsis))).toList(),
+                  onChanged: (val) { if (val != null) setDialogState(() => _missionRoute = val); },
                 ),
-                const SizedBox(height: 8),
-              ],
-              TextField(controller: _missionTechController),
-              const SizedBox(height: 12),
-              const Text('Type de mission'),
-              DropdownButtonFormField<String>(
-                isExpanded: true,
-                initialValue: _missionType,
-                items: ['Rééquilibrage des stations', 'Rapatriement pour réparation'].map((t) => DropdownMenuItem(value: t, child: Text(t, overflow: TextOverflow.ellipsis))).toList(),
-                onChanged: (val) { if (val != null) setDialogState(() => _missionType = val); },
-              ),
-            ]),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('cancel'))),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: AppTheme.accentOrange),
-              onPressed: () {
-                final techErr = Validators.validateRequired(_missionTechController.text, "Le nom du technicien");
-                if (techErr != null) {
-                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(techErr)));
-                  return;
-                }
-                if (_missionRoute == null || _missionTruck == null) {
-                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Veuillez sélectionner un itinéraire et un camion.')));
-                  return;
-                }
-                data.assignMission(
-                  routeId: _missionRoute!,
-                  truckId: _missionTruck!,
-                  technicianId: _missionTechId ?? '',
-                  technicianName: _missionTechController.text.trim(),
-                  type: _missionType,
-                );
-                Navigator.pop(ctx);
-              },
-              child: Text(tr('confirm')),
+                const SizedBox(height: 12),
+                const Text('Camion affecté'),
+                DropdownButtonFormField<String>(
+                  isExpanded: true,
+                  initialValue: _missionTruck,
+                  items: data.trucks.map((t) => DropdownMenuItem(value: t.id, child: Text('${t.matricule} • ${t.modelName} (${t.capacite} pl.)', overflow: TextOverflow.ellipsis))).toList(),
+                  onChanged: (val) { if (val != null) setDialogState(() => _missionTruck = val); },
+                ),
+                const SizedBox(height: 12),
+                const Text('Technicien assigné'),
+                const SizedBox(height: 6),
+                if (data.technicians.isEmpty)
+                  const Text(
+                    'Aucun technicien trouvé dans la base de données.',
+                    style: TextStyle(color: AppTheme.errorRed, fontSize: 12.5, fontWeight: FontWeight.w600),
+                  )
+                else
+                  DropdownButtonFormField<String>(
+                    isExpanded: true,
+                    initialValue: selectedTech?.idTechnicien,
+                    items: data.technicians
+                        .map((t) => DropdownMenuItem(
+                              value: t.idTechnicien,
+                              child: Text('${t.fullName} — ${t.specialite}', overflow: TextOverflow.ellipsis),
+                            ))
+                        .toList(),
+                    onChanged: (val) {
+                      if (val != null) {
+                        setDialogState(() => _missionTechId = val);
+                      }
+                    },
+                  ),
+                const SizedBox(height: 12),
+                const Text('Type de mission'),
+                DropdownButtonFormField<String>(
+                  isExpanded: true,
+                  initialValue: _missionType,
+                  items: ['Rééquilibrage des stations', 'Rapatriement pour réparation'].map((t) => DropdownMenuItem(value: t, child: Text(t, overflow: TextOverflow.ellipsis))).toList(),
+                  onChanged: (val) { if (val != null) setDialogState(() => _missionType = val); },
+                ),
+              ]),
             ),
-          ],
-        ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('cancel'))),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(backgroundColor: AppTheme.accentOrange),
+                onPressed: selectedTech == null
+                    ? null
+                    : () {
+                        if (_missionRoute == null || _missionTruck == null) {
+                          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Veuillez sélectionner un itinéraire et un camion.')));
+                          return;
+                        }
+                        data.assignMission(
+                          routeId: _missionRoute!,
+                          truckId: _missionTruck!,
+                          technicianId: selectedTech.idTechnicien,
+                          technicianName: selectedTech.fullName,
+                          type: _missionType,
+                        );
+                        Navigator.pop(ctx);
+                      },
+                child: Text(tr('confirm')),
+              ),
+            ],
+          );
+        },
       ),
     );
   }

@@ -50,6 +50,7 @@ class VeloSfDataService extends ChangeNotifier {
   final List<CarteModel> _cartes = [];
   final List<TypeVeloModel> _bikeTypes = [];
   final List<TechnicienModel> _technicians = [];
+  final List<UtilisateurModel> _users = [];
   final List<AppNotificationModel> _notifications = [];
 
   List<StationModel> get stations => List.unmodifiable(_stations);
@@ -67,6 +68,7 @@ class VeloSfDataService extends ChangeNotifier {
   List<CarteModel> get cartes => List.unmodifiable(_cartes);
   List<TypeVeloModel> get bikeTypes => List.unmodifiable(_bikeTypes);
   List<TechnicienModel> get technicians => List.unmodifiable(_technicians);
+  List<UtilisateurModel> get users => List.unmodifiable(_users);
   List<AppNotificationModel> get notifications => List.unmodifiable(_notifications);
   int get unreadNotificationsCount => _notifications.where((n) => !n.isRead).length;
 
@@ -161,6 +163,7 @@ class VeloSfDataService extends ChangeNotifier {
   StreamSubscription? _repairsSub;
   StreamSubscription? _locationsSub;
   StreamSubscription? _notificationsSub;
+  StreamSubscription? _usersSub;
   bool _isLoadingStations = false;
   String? _lastFirestoreError;
 
@@ -349,6 +352,43 @@ class VeloSfDataService extends ChangeNotifier {
         },
       );
     }
+
+    final usersRef = _firebase.usersRef;
+    if (usersRef != null) {
+      _usersSub?.cancel();
+      _usersSub = usersRef.snapshots().listen(
+        (snap) {
+          _users
+            ..clear()
+            ..addAll(snap.docs.map((doc) => UtilisateurModel.fromMap(doc.data(), doc.id)));
+          _syncTechniciansFromUsers();
+          notifyListeners();
+        },
+        onError: (e) {
+          debugPrint('Erreur flux Firestore utilisateurs: $e');
+        },
+      );
+    }
+  }
+
+  void _syncTechniciansFromUsers({List<TechnicienModel> extraTechs = const []}) {
+    final Map<String, TechnicienModel> byId = {};
+    for (final u in _users) {
+      if (u.isTechnicien) {
+        byId[u.id] = TechnicienModel(
+          idTechnicien: u.id,
+          nom: u.nom,
+          prenom: u.prenom,
+          specialite: 'Technicien (${u.numeroCarte})',
+        );
+      }
+    }
+    for (final t in extraTechs) {
+      byId.putIfAbsent(t.idTechnicien, () => t);
+    }
+    _technicians
+      ..clear()
+      ..addAll(byId.values);
   }
 
   /// Charge les stations et les demandes d'abonnement depuis Cloud Firestore.
@@ -461,15 +501,23 @@ class VeloSfDataService extends ChangeNotifier {
         }
       }
 
+      final usersRef = _firebase.usersRef;
+      if (usersRef != null) {
+        final usersSnap = await usersRef.get();
+        _users
+          ..clear()
+          ..addAll(usersSnap.docs.map((doc) => UtilisateurModel.fromMap(doc.data(), doc.id)));
+      }
+
+      final List<TechnicienModel> extraTechs = [];
       final techRef = _firebase.techniciensRef;
       if (techRef != null) {
         final techSnap = await techRef.get();
-        if (techSnap.docs.isNotEmpty) {
-          _technicians
-            ..clear()
-            ..addAll(techSnap.docs.map((doc) => TechnicienModel.fromMap(doc.data(), doc.id)));
-        }
+        extraTechs.addAll(
+          techSnap.docs.map((doc) => TechnicienModel.fromMap(doc.data(), doc.id)),
+        );
       }
+      _syncTechniciansFromUsers(extraTechs: extraTechs);
 
       final cartesRef = _firebase.cartesCourteDureeRef;
       if (cartesRef != null) {
@@ -595,28 +643,6 @@ class VeloSfDataService extends ChangeNotifier {
 
     // Types de vélos (Diagramme : TypeVélo)
     _bikeTypes.addAll(TypeVeloModel.defaultTypes);
-
-    // Techniciens (Diagramme : Technicien : idTechnicien, nom, prénom, spécialité)
-    _technicians.addAll([
-      TechnicienModel(
-        idTechnicien: 'TECH-001',
-        nom: 'Karray',
-        prenom: 'Ahmed',
-        specialite: 'Mécanique & Régulation',
-      ),
-      TechnicienModel(
-        idTechnicien: 'TECH-002',
-        nom: 'Trabelsi',
-        prenom: 'Karim',
-        specialite: 'Freinage & Électrique 48V',
-      ),
-      TechnicienModel(
-        idTechnicien: 'TECH-003',
-        nom: 'Gharbi',
-        prenom: 'Sami',
-        specialite: 'Bornes IoT & Atelier',
-      ),
-    ]);
 
     // Camions de régulation du réseau Sfax
     _trucks.addAll([
@@ -812,6 +838,7 @@ class VeloSfDataService extends ChangeNotifier {
   Future<LocationModel?> louerVeloAbonne({
     required String veloSerialNumber,
     required String stationDepartId,
+    String? utilisateurId,
     required String userIdentifier,
     int dureeHeures = 2,
   }) async {
@@ -840,6 +867,7 @@ class VeloSfDataService extends ChangeNotifier {
       statut: LocationStatus.enCours,
       veloSerialNumber: veloSerialNumber,
       stationDepartId: stationDepartId,
+      utilisateurId: utilisateurId,
       userIdentifier: userIdentifier,
       userType: 'Abonné',
       fraisExploitation: 0.0,
@@ -882,6 +910,7 @@ class VeloSfDataService extends ChangeNotifier {
   /// Enregistre l'identité, calcule les frais (4 DT/h + 50 DT caution), encaisse le paiement,
   /// attribue la carte courte durée (CDD) et déverrouille le vélo.
   Future<LocationModel?> louerVeloOccasionnel({
+    String? utilisateurId,
     required String nom,
     required String prenom,
     required String pieceIdentite,
@@ -955,6 +984,7 @@ class VeloSfDataService extends ChangeNotifier {
       statut: LocationStatus.enCours,
       veloSerialNumber: veloSerialNumber,
       stationDepartId: stationDepartId,
+      utilisateurId: utilisateurId,
       userIdentifier: pieceIdentite,
       userType: 'Occasionnel',
       fraisExploitation: frais,
@@ -1095,6 +1125,41 @@ class VeloSfDataService extends ChangeNotifier {
 
     notifyListeners();
     return true;
+  }
+
+  /// Retourne toutes les locations si [isAdmin] est vrai,
+  /// sinon uniquement les locations appartenant à [user].
+  List<LocationModel> locationsForUser(UtilisateurModel? user, {required bool isAdmin}) {
+    if (isAdmin) return locations;
+    if (user == null) return const [];
+
+    final userKeys = <String>{
+      if (user.numeroCarte.trim().isNotEmpty) user.numeroCarte.trim().toLowerCase(),
+      if (user.cin.trim().isNotEmpty) user.cin.trim().toLowerCase(),
+      if (user.email.trim().isNotEmpty) user.email.trim().toLowerCase(),
+    };
+
+    for (final s in _subscriptions) {
+      final belongsToUser = (s.userId != null && s.userId == user.id) ||
+          (user.email.trim().isNotEmpty &&
+              s.email.trim().toLowerCase() == user.email.trim().toLowerCase());
+      if (belongsToUser) {
+        if (s.generatedCardNumber != null && s.generatedCardNumber!.trim().isNotEmpty) {
+          userKeys.add(s.generatedCardNumber!.trim().toLowerCase());
+        }
+        if (s.cin.trim().isNotEmpty) {
+          userKeys.add(s.cin.trim().toLowerCase());
+        }
+      }
+    }
+
+    final cleanKeys = userKeys.where((k) => k.length >= 3).toSet();
+    return _locations.where((l) {
+      if (l.utilisateurId != null && l.utilisateurId == user.id) return true;
+      final idLower = l.userIdentifier.trim().toLowerCase();
+      final cardLower = l.carteCourteDuree?.trim().toLowerCase() ?? '';
+      return cleanKeys.any((k) => idLower == k || cardLower == k);
+    }).toList();
   }
 
   /// Récupérer la location active pour un usager (par numéro de carte ou CIN)
@@ -1739,6 +1804,266 @@ class VeloSfDataService extends ChangeNotifier {
       targetRoles: [sub.targetRole, UserRole.admin],
     );
     notifyListeners();
+  }
+
+  /// Supprime automatiquement toutes les notifications (mémoire + Firestore)
+  /// qui concernent l'une des chaînes de [keywords] (nom, carte, email, ID, etc.).
+  Future<int> _deleteNotificationsMatching(List<String> keywords) async {
+    final cleanKeys = keywords
+        .map((k) => k.trim().toLowerCase())
+        .where((k) => k.length >= 3)
+        .toSet();
+    if (cleanKeys.isEmpty) return 0;
+
+    final idsToDelete = <String>[];
+    for (final n in _notifications) {
+      final haystack = '${n.title} ${n.message}'.toLowerCase();
+      if (cleanKeys.any((k) => haystack.contains(k))) {
+        idsToDelete.add(n.id);
+      }
+    }
+    if (idsToDelete.isEmpty) return 0;
+
+    _notifications.removeWhere((n) => idsToDelete.contains(n.id));
+    await _firebase.deleteNotifications(idsToDelete);
+    return idsToDelete.length;
+  }
+
+  /// Supprime une demande d'abonnement et supprime automatiquement toutes ses locations
+  /// ainsi que toutes les notifications associées (mémoire + Cloud Firestore),
+  /// tout en libérant les vélos si une location était en cours.
+  Future<int> deleteSubscriptionApplication(String applicationId) async {
+    final subIndex = _subscriptions.indexWhere((s) => s.id == applicationId);
+    if (subIndex == -1) return 0;
+    final sub = _subscriptions[subIndex];
+
+    bool matchesSub(LocationModel loc) {
+      if (sub.userId != null &&
+          sub.userId!.trim().isNotEmpty &&
+          loc.utilisateurId == sub.userId!.trim()) {
+        return true;
+      }
+      if (sub.generatedCardNumber != null && sub.generatedCardNumber!.trim().isNotEmpty) {
+        final card = sub.generatedCardNumber!.trim().toUpperCase();
+        if (loc.userIdentifier.trim().toUpperCase() == card ||
+            (loc.carteCourteDuree?.trim().toUpperCase() == card)) {
+          return true;
+        }
+      }
+      if (sub.cin.trim().isNotEmpty && loc.userIdentifier.trim() == sub.cin.trim()) {
+        return true;
+      }
+      if (sub.email.trim().isNotEmpty &&
+          loc.userIdentifier.trim().toLowerCase() == sub.email.trim().toLowerCase()) {
+        return true;
+      }
+      return false;
+    }
+
+    final matchingLocations = _locations.where(matchesSub).toList();
+    final locationIdsToDelete = matchingLocations.map((l) => l.id).toList();
+
+    // Libérer les vélos des locations supprimées si elles étaient encore en cours
+    for (final loc in matchingLocations) {
+      if (loc.isEnCours) {
+        final bIdx = _bikes.indexWhere((b) => b.serialNumber == loc.veloSerialNumber);
+        if (bIdx != -1) {
+          _bikes[bIdx].status = BikeStatus.disponible;
+          _bikes[bIdx].stationId = loc.stationDepartId;
+          if (!_bikes[bIdx].id.startsWith('SYN-')) {
+            _firebase.saveBike(_bikes[bIdx]);
+          }
+        }
+        final sIdx = _stations.indexWhere((s) => s.id == loc.stationDepartId);
+        if (sIdx != -1 && _stations[sIdx].hasAvailableSlot) {
+          _stations[sIdx].currentBikes++;
+          _firebase.saveStation(_stations[sIdx]);
+        }
+      }
+    }
+
+    // Supprimer les locations, la carte et la demande en mémoire
+    _locations.removeWhere((l) => locationIdsToDelete.contains(l.id));
+    if (sub.generatedCardNumber != null && sub.generatedCardNumber!.trim().isNotEmpty) {
+      _cartes.removeWhere((c) => c.numero == sub.generatedCardNumber!.trim());
+    }
+    _cartes.removeWhere((c) => c.locationId != null && locationIdsToDelete.contains(c.locationId));
+    _subscriptions.removeAt(subIndex);
+
+    // Supprimer automatiquement les notifications liées à cette demande et ses locations
+    await _deleteNotificationsMatching([
+      sub.id,
+      sub.fullName,
+      sub.email,
+      if (sub.generatedCardNumber != null) sub.generatedCardNumber!,
+      for (final loc in matchingLocations) ...[
+        loc.id,
+        loc.veloSerialNumber,
+        if (loc.carteCourteDuree != null) loc.carteCourteDuree!,
+      ],
+    ]);
+
+    notifyListeners();
+
+    await _firebase.deleteSubscriptionAndLocations(
+      sub: sub,
+      locationIdsToDelete: locationIdsToDelete,
+    );
+    return matchingLocations.length;
+  }
+
+  /// Supprime automatiquement TOUS les modèles associés lorsqu'un utilisateur est supprimé :
+  /// DemandesAbonnement, Locations (avec libération des vélos), Mouvements,
+  /// CartesCourteDurée, UsagersOccasionnels, Paiements, Notifications,
+  /// et (si technicien) Réclamations, Réparations, OrdresDeMission, Technicien.
+  Future<void> deleteUserRelatedData(UtilisateurModel user) async {
+    final fullName = '${user.prenom} ${user.nom}'.trim();
+    final identifiers = <String>{
+      user.id.trim().toLowerCase(),
+      if (fullName.isNotEmpty) fullName.toLowerCase(),
+      if (user.email.trim().isNotEmpty) user.email.trim().toLowerCase(),
+      if (user.numeroCarte.trim().isNotEmpty) user.numeroCarte.trim().toLowerCase(),
+      if (user.cin.trim().isNotEmpty) user.cin.trim().toLowerCase(),
+    };
+
+    bool matchesAnyId(String? value) {
+      if (value == null || value.trim().isEmpty) return false;
+      final v = value.trim().toLowerCase();
+      return identifiers.any((id) => id.length >= 3 && (v == id || v.contains(id)));
+    }
+
+    // 1. Demandes d'abonnement associées
+    final matchingSubs = _subscriptions.where((s) {
+      if (s.userId != null && s.userId == user.id) return true;
+      if (matchesAnyId(s.email) || matchesAnyId(s.generatedCardNumber) || matchesAnyId(s.cin)) {
+        return true;
+      }
+      return false;
+    }).toList();
+    final subIds = matchingSubs.map((s) => s.id).toList();
+
+    for (final sub in matchingSubs) {
+      await deleteSubscriptionApplication(sub.id);
+    }
+
+    // 2. Locations restantes liées directement à l'utilisateur
+    final remainingLocations = _locations.where((loc) {
+      if (loc.utilisateurId == user.id) return true;
+      if (matchesAnyId(loc.userIdentifier) || matchesAnyId(loc.carteCourteDuree)) {
+        return true;
+      }
+      return false;
+    }).toList();
+
+    final remainingLocIds = remainingLocations.map((l) => l.id).toList();
+    for (final loc in remainingLocations) {
+      if (loc.isEnCours) {
+        final bIdx = _bikes.indexWhere((b) => b.serialNumber == loc.veloSerialNumber);
+        if (bIdx != -1) {
+          _bikes[bIdx].status = BikeStatus.disponible;
+          _bikes[bIdx].stationId = loc.stationDepartId;
+          if (!_bikes[bIdx].id.startsWith('SYN-')) {
+            _firebase.saveBike(_bikes[bIdx]);
+          }
+        }
+        final sIdx = _stations.indexWhere((s) => s.id == loc.stationDepartId);
+        if (sIdx != -1 && _stations[sIdx].hasAvailableSlot) {
+          _stations[sIdx].currentBikes++;
+          _firebase.saveStation(_stations[sIdx]);
+        }
+      }
+    }
+    _locations.removeWhere((l) => remainingLocIds.contains(l.id));
+
+    // 3. Paiements, Cartes, UsagersOccasionnels et Mouvements associés
+    _paiements.removeWhere((p) => remainingLocIds.contains(p.locationId));
+    _cartes.removeWhere(
+      (c) =>
+          matchesAnyId(c.numero) ||
+          matchesAnyId(c.titulaireIdentifiant) ||
+          (c.locationId != null && remainingLocIds.contains(c.locationId)),
+    );
+    _usagersOccasionnels.removeWhere(
+      (u) =>
+          matchesAnyId(u.numeroCarte) ||
+          matchesAnyId(u.pieceIdentite) ||
+          matchesAnyId(u.fullName),
+    );
+    _movements.removeWhere((m) => matchesAnyId(m.userIdentifier));
+
+    // 4. Si technicien : Réclamations, Réparations, Ordres de mission et fiche Technicien
+    final extraNotifKeywords = <String>[
+      user.id,
+      fullName,
+      user.email,
+      user.numeroCarte,
+      user.cin,
+      ...subIds,
+      for (final loc in remainingLocations) ...[
+        loc.id,
+        loc.veloSerialNumber,
+        if (loc.carteCourteDuree != null) loc.carteCourteDuree!,
+      ],
+    ];
+
+    if (user.isTechnicien) {
+      final matchingComplaints = _complaints.where(
+        (c) => c.technicianId == user.id || matchesAnyId(c.technicianName),
+      ).toList();
+      for (final c in matchingComplaints) {
+        extraNotifKeywords.add(c.id);
+      }
+      _complaints.removeWhere(
+        (c) => c.technicianId == user.id || matchesAnyId(c.technicianName),
+      );
+
+      final matchingRepairs = _repairs.where(
+        (r) => r.technicianId == user.id || matchesAnyId(r.technicianName),
+      ).toList();
+      for (final r in matchingRepairs) {
+        extraNotifKeywords.add(r.id);
+      }
+      _repairs.removeWhere(
+        (r) => r.technicianId == user.id || matchesAnyId(r.technicianName),
+      );
+
+      final matchingMissions = _missions.where(
+        (m) => m.technicianId == user.id || matchesAnyId(m.technicianName),
+      ).toList();
+      for (final m in matchingMissions) {
+        extraNotifKeywords.add(m.id);
+      }
+      _missions.removeWhere(
+        (m) => m.technicianId == user.id || matchesAnyId(m.technicianName),
+      );
+
+      _technicians.removeWhere(
+        (t) => t.idTechnicien == user.id || matchesAnyId(t.fullName),
+      );
+    }
+
+    // 5. Notifications associées (mémoire + IDs pour Firestore)
+    final notifIds = _notifications
+        .where((n) {
+          final hay = '${n.title} ${n.message}'.toLowerCase();
+          return extraNotifKeywords
+              .map((k) => k.trim().toLowerCase())
+              .where((k) => k.length >= 3)
+              .any((k) => hay.contains(k));
+        })
+        .map((n) => n.id)
+        .toList();
+    _notifications.removeWhere((n) => notifIds.contains(n.id));
+
+    notifyListeners();
+
+    // 6. Suppression en cascade complète dans Cloud Firestore
+    await _firebase.deleteUserCascadeFromFirestore(
+      user: user,
+      extraLocationIds: remainingLocIds,
+      extraSubscriptionIds: subIds,
+      extraNotificationIds: notifIds,
+    );
   }
 
   // ==========================================

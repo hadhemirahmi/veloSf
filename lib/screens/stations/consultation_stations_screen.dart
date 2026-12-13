@@ -983,17 +983,29 @@ class _ConsultationStationsScreenState
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: const Color(0xFF475569),
-                      side: const BorderSide(color: Color(0xFFE2E8F0)),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                      padding: EdgeInsets.zero,
-                    ),
-                    icon: const Icon(Icons.near_me_outlined, size: 13),
-                    label: const Text("Localiser", style: TextStyle(fontSize: 11)),
-                    onPressed: () => Navigator.pushNamed(context, '/rental'),
-                  ),
+                  child: context.read<AuthService>().activeUserRole == UserRole.technician
+                      ? OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppTheme.accentOrange,
+                            side: const BorderSide(color: Color(0xFFE2E8F0)),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                            padding: EdgeInsets.zero,
+                          ),
+                          icon: const Icon(Icons.warning_amber_outlined, size: 13),
+                          label: const Text("Réclamation", style: TextStyle(fontSize: 11)),
+                          onPressed: () => Navigator.pushNamed(context, '/maintenance'),
+                        )
+                      : OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: const Color(0xFF475569),
+                            side: const BorderSide(color: Color(0xFFE2E8F0)),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                            padding: EdgeInsets.zero,
+                          ),
+                          icon: const Icon(Icons.near_me_outlined, size: 13),
+                          label: const Text("Localiser", style: TextStyle(fontSize: 11)),
+                          onPressed: () => Navigator.pushNamed(context, '/rental'),
+                        ),
                 ),
               ],
             ),

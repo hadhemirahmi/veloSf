@@ -113,8 +113,14 @@ class VeloSfApp extends StatelessWidget {
                   child: GestionFournisseursScreen(),
                 ),
             '/stations': (context) => const RequireAuthGuard(child: ConsultationStationsScreen()),
-            '/rental': (context) => const RequireAuthGuard(child: RentalScreen()),
-            '/return': (context) => const RequireAuthGuard(child: ReturnBikeScreen()),
+            '/rental': (context) => const RequireRoleGuard(
+                  allowedRoles: [UserRole.subscriber, UserRole.occasional, UserRole.admin],
+                  child: RentalScreen(),
+                ),
+            '/return': (context) => const RequireRoleGuard(
+                  allowedRoles: [UserRole.subscriber, UserRole.occasional, UserRole.admin],
+                  child: ReturnBikeScreen(),
+                ),
             '/maintenance': (context) => const RequireRoleGuard(
                   allowedRoles: [UserRole.admin, UserRole.technician],
                   child: MaintenanceScreen(),

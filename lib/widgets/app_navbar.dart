@@ -38,7 +38,7 @@ class AppNavbar extends StatelessWidget implements PreferredSizeWidget {
               children: [
                 _navItem(context, 'Accueil', '/'),
                 _separator(),
-                _navItem(context, 'Connexion (Sprint 1)', '/login'),
+                _navItem(context, 'Connexion', '/login'),
               ],
             )
           else if (isAdmin)

@@ -282,7 +282,9 @@ class FirebaseService {
     }
   }
 
-  /// Supprime un utilisateur de Firestore `utilisateurs`
+  /// Supprime un utilisateur et tous ses modèles associés dans Cloud Firestore
+  /// (DemandesAbonnement, Locations, Mouvements, CartesCourteDuree, Notifications,
+  /// et si technicien : Reclamations, Reparations, OrdresDeMission, Techniciens).
   Future<String?> deleteUserFromFirestore(String userId) async {
     if (!_isInitialized || usersRef == null) return 'Firebase non initialisé.';
     try {
@@ -290,6 +292,130 @@ class FirebaseService {
       return null;
     } catch (e) {
       return 'Erreur lors de la suppression: $e';
+    }
+  }
+
+  Future<void> deleteUserCascadeFromFirestore({
+    required UtilisateurModel user,
+    required List<String> extraLocationIds,
+    required List<String> extraSubscriptionIds,
+    required List<String> extraNotificationIds,
+  }) async {
+    if (!_isInitialized || _firestore == null) return;
+    try {
+      final List<DocumentReference> refsToDelete = [];
+      final fullName = '${user.prenom} ${user.nom}'.trim();
+
+      if (usersRef != null) {
+        refsToDelete.add(usersRef!.doc(user.id));
+      }
+
+      if (subscriptionsRef != null) {
+        for (final id in extraSubscriptionIds) {
+          refsToDelete.add(subscriptionsRef!.doc(id));
+        }
+        final q1 = await subscriptionsRef!.where('userId', isEqualTo: user.id).get();
+        refsToDelete.addAll(q1.docs.map((d) => d.reference));
+        if (user.email.trim().isNotEmpty) {
+          final q2 = await subscriptionsRef!.where('email', isEqualTo: user.email.trim()).get();
+          refsToDelete.addAll(q2.docs.map((d) => d.reference));
+        }
+      }
+
+      if (locationsRef != null) {
+        for (final id in extraLocationIds) {
+          refsToDelete.add(locationsRef!.doc(id));
+        }
+        final q1 = await locationsRef!.where('utilisateurId', isEqualTo: user.id).get();
+        refsToDelete.addAll(q1.docs.map((d) => d.reference));
+        if (user.numeroCarte.trim().isNotEmpty) {
+          final card = user.numeroCarte.trim();
+          final q2 = await locationsRef!.where('userIdentifier', isEqualTo: card).get();
+          refsToDelete.addAll(q2.docs.map((d) => d.reference));
+          final q3 = await locationsRef!.where('carteCourteDuree', isEqualTo: card).get();
+          refsToDelete.addAll(q3.docs.map((d) => d.reference));
+        }
+        if (user.cin.trim().isNotEmpty) {
+          final q4 = await locationsRef!.where('userIdentifier', isEqualTo: user.cin.trim()).get();
+          refsToDelete.addAll(q4.docs.map((d) => d.reference));
+        }
+      }
+
+      if (movementsRef != null) {
+        if (user.numeroCarte.trim().isNotEmpty) {
+          final q = await movementsRef!.where('userIdentifier', isEqualTo: user.numeroCarte.trim()).get();
+          refsToDelete.addAll(q.docs.map((d) => d.reference));
+        }
+        if (user.cin.trim().isNotEmpty) {
+          final q = await movementsRef!.where('userIdentifier', isEqualTo: user.cin.trim()).get();
+          refsToDelete.addAll(q.docs.map((d) => d.reference));
+        }
+      }
+
+      if (cartesCourteDureeRef != null) {
+        if (user.numeroCarte.trim().isNotEmpty) {
+          refsToDelete.add(cartesCourteDureeRef!.doc(user.numeroCarte.trim()));
+        }
+        if (user.cin.trim().isNotEmpty) {
+          final q = await cartesCourteDureeRef!
+              .where('titulaireIdentifiant', isEqualTo: user.cin.trim())
+              .get();
+          refsToDelete.addAll(q.docs.map((d) => d.reference));
+        }
+      }
+
+      if (user.isTechnicien) {
+        if (techniciensRef != null) {
+          refsToDelete.add(techniciensRef!.doc(user.id));
+        }
+        if (complaintsRef != null) {
+          final q1 = await complaintsRef!.where('technicianId', isEqualTo: user.id).get();
+          refsToDelete.addAll(q1.docs.map((d) => d.reference));
+          if (fullName.isNotEmpty) {
+            final q2 = await complaintsRef!.where('technicianName', isEqualTo: fullName).get();
+            refsToDelete.addAll(q2.docs.map((d) => d.reference));
+          }
+        }
+        if (repairsRef != null) {
+          final q1 = await repairsRef!.where('technicianId', isEqualTo: user.id).get();
+          refsToDelete.addAll(q1.docs.map((d) => d.reference));
+          if (fullName.isNotEmpty) {
+            final q2 = await repairsRef!.where('technicianName', isEqualTo: fullName).get();
+            refsToDelete.addAll(q2.docs.map((d) => d.reference));
+          }
+        }
+        if (missionsRef != null) {
+          final q1 = await missionsRef!.where('technicianId', isEqualTo: user.id).get();
+          refsToDelete.addAll(q1.docs.map((d) => d.reference));
+          if (fullName.isNotEmpty) {
+            final q2 = await missionsRef!.where('technicianName', isEqualTo: fullName).get();
+            refsToDelete.addAll(q2.docs.map((d) => d.reference));
+          }
+        }
+      }
+
+      if (notificationsRef != null) {
+        for (final id in extraNotificationIds) {
+          refsToDelete.add(notificationsRef!.doc(id));
+        }
+      }
+
+      // Déduplication par path et suppression par lots de 450 (limite Firestore batch = 500)
+      final uniqueByPath = <String, DocumentReference>{};
+      for (final r in refsToDelete) {
+        uniqueByPath[r.path] = r;
+      }
+      final allRefs = uniqueByPath.values.toList();
+      for (int i = 0; i < allRefs.length; i += 450) {
+        final chunk = allRefs.sublist(i, (i + 450) > allRefs.length ? allRefs.length : i + 450);
+        final batch = _firestore!.batch();
+        for (final ref in chunk) {
+          batch.delete(ref);
+        }
+        await batch.commit();
+      }
+    } catch (e) {
+      debugPrint('Erreur suppression en cascade utilisateur Firestore: $e');
     }
   }
 
@@ -330,6 +456,64 @@ class FirebaseService {
       await subscriptionsRef!.doc(sub.id).set(sub.toMap(), SetOptions(merge: true));
     } catch (e) {
       debugPrint('Error writing subscription to Firestore: $e');
+    }
+  }
+
+  /// Supprime une demande d'abonnement et toutes ses locations associées dans Firestore
+  Future<void> deleteSubscriptionAndLocations({
+    required SubscriptionApplicationModel sub,
+    required List<String> locationIdsToDelete,
+  }) async {
+    if (!_isInitialized || _firestore == null) return;
+    try {
+      final batch = _firestore!.batch();
+      if (subscriptionsRef != null) {
+        batch.delete(subscriptionsRef!.doc(sub.id));
+      }
+
+      final Set<String> allLocIds = {...locationIdsToDelete};
+      if (locationsRef != null) {
+        if (sub.userId != null && sub.userId!.trim().isNotEmpty) {
+          final snap = await locationsRef!
+              .where('utilisateurId', isEqualTo: sub.userId!.trim())
+              .get();
+          for (final d in snap.docs) {
+            allLocIds.add(d.id);
+          }
+        }
+        if (sub.generatedCardNumber != null && sub.generatedCardNumber!.trim().isNotEmpty) {
+          final card = sub.generatedCardNumber!.trim();
+          final snap1 = await locationsRef!.where('userIdentifier', isEqualTo: card).get();
+          for (final d in snap1.docs) {
+            allLocIds.add(d.id);
+          }
+          final snap2 = await locationsRef!.where('carteCourteDuree', isEqualTo: card).get();
+          for (final d in snap2.docs) {
+            allLocIds.add(d.id);
+          }
+        }
+        if (sub.cin.trim().isNotEmpty) {
+          final snap = await locationsRef!
+              .where('userIdentifier', isEqualTo: sub.cin.trim())
+              .get();
+          for (final d in snap.docs) {
+            allLocIds.add(d.id);
+          }
+        }
+        for (final locId in allLocIds) {
+          batch.delete(locationsRef!.doc(locId));
+        }
+      }
+
+      if (cartesCourteDureeRef != null &&
+          sub.generatedCardNumber != null &&
+          sub.generatedCardNumber!.trim().isNotEmpty) {
+        batch.delete(cartesCourteDureeRef!.doc(sub.generatedCardNumber!.trim()));
+      }
+
+      await batch.commit();
+    } catch (e) {
+      debugPrint('Error deleting subscription & locations from Firestore: $e');
     }
   }
 

@@ -29,6 +29,7 @@ class _SubscriptionsAndMovementsScreenState extends State<SubscriptionsAndMoveme
   final _pinController = TextEditingController(text: '1234');
   late String _formula;
 
+  String? _selectedApplicantUserId;
   String? _selectedFilterStation;
 
   @override
@@ -37,8 +38,12 @@ class _SubscriptionsAndMovementsScreenState extends State<SubscriptionsAndMoveme
     final auth = context.read<AuthService>();
     final user = auth.currentUser;
     if (user != null) {
+      _selectedApplicantUserId = user.id;
       _nameController.text = '${user.prenom} ${user.nom}'.trim();
       _emailController.text = user.email;
+      if (user.cin.trim().isNotEmpty) {
+        _cinController.text = user.cin.trim();
+      }
     }
     _formula = (widget.initialFormula != null &&
             SubscriptionPlans.allFormulas.contains(widget.initialFormula))
@@ -206,15 +211,21 @@ class _SubscriptionsAndMovementsScreenState extends State<SubscriptionsAndMoveme
                   ]),
                 ),
               ],
-              if (sub.status == SubscriptionStatus.enAttente) ...[
-                const Divider(height: 20),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: Wrap(
-                    alignment: WrapAlignment.end,
-                    spacing: 12,
-                    runSpacing: 8,
-                    children: [
+              const Divider(height: 20),
+              Align(
+                alignment: Alignment.centerRight,
+                child: Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: 12,
+                  runSpacing: 8,
+                  children: [
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(foregroundColor: AppTheme.errorRed),
+                      onPressed: () => _confirmDeleteSubscription(context, sub, data),
+                      icon: const Icon(Icons.delete_outline, size: 18),
+                      label: Text(tr('delete')),
+                    ),
+                    if (sub.status == SubscriptionStatus.enAttente) ...[
                       OutlinedButton(
                         style: OutlinedButton.styleFrom(foregroundColor: AppTheme.errorRed),
                         onPressed: () async {
@@ -258,9 +269,9 @@ class _SubscriptionsAndMovementsScreenState extends State<SubscriptionsAndMoveme
                         label: Text(tr('acceptAndGenerateCard')),
                       ),
                     ],
-                  ),
+                  ],
                 ),
-              ],
+              ),
             ]),
           ),
         );
@@ -275,6 +286,41 @@ class _SubscriptionsAndMovementsScreenState extends State<SubscriptionsAndMoveme
     final safeFormula = SubscriptionPlans.allFormulas.contains(_formula)
         ? _formula
         : SubscriptionPlans.longTermFormulas.first;
+
+    // Synchroniser automatiquement le nom et l'e-mail depuis l'utilisateur connecté (hors mode Admin)
+    if (!_isAdminMode && currentUser != null) {
+      final expectedName = '${currentUser.prenom} ${currentUser.nom}'.trim();
+      if (_nameController.text != expectedName) {
+        _nameController.text = expectedName;
+      }
+      if (_emailController.text != currentUser.email) {
+        _emailController.text = currentUser.email;
+      }
+      if (currentUser.cin.trim().isNotEmpty && _cinController.text.trim().isEmpty) {
+        _cinController.text = currentUser.cin.trim();
+      }
+    }
+
+    final dbUsers = data.users;
+    final selectedAdminApplicant = _isAdminMode && dbUsers.isNotEmpty
+        ? dbUsers.firstWhere(
+            (u) => u.id == _selectedApplicantUserId,
+            orElse: () => dbUsers.first,
+          )
+        : null;
+    if (_isAdminMode && selectedAdminApplicant != null) {
+      final expectedName = '${selectedAdminApplicant.prenom} ${selectedAdminApplicant.nom}'.trim();
+      _selectedApplicantUserId = selectedAdminApplicant.id;
+      if (_nameController.text != expectedName) {
+        _nameController.text = expectedName;
+      }
+      if (_emailController.text != selectedAdminApplicant.email) {
+        _emailController.text = selectedAdminApplicant.email;
+      }
+      if (selectedAdminApplicant.cin.trim().isNotEmpty && _cinController.text.trim().isEmpty) {
+        _cinController.text = selectedAdminApplicant.cin.trim();
+      }
+    }
 
     final mySubs = currentUser == null
         ? <SubscriptionApplicationModel>[]
@@ -316,9 +362,72 @@ class _SubscriptionsAndMovementsScreenState extends State<SubscriptionsAndMoveme
             child: Form(
               key: _subFormKey,
               child: Column(children: [
+                if (_isAdminMode) ...[
+                  if (dbUsers.isEmpty)
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 14),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: AppTheme.redTint,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: AppTheme.errorRed.withValues(alpha: 0.4)),
+                      ),
+                      child: const Row(
+                        children: [
+                          Icon(Icons.error_outline, color: AppTheme.errorRed, size: 18),
+                          SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Aucun utilisateur trouvé dans la base de données.',
+                              style: TextStyle(fontSize: 12.5, color: AppTheme.errorRed, fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  else ...[
+                    DropdownButtonFormField<String>(
+                      isExpanded: true,
+                      initialValue: selectedAdminApplicant?.id,
+                      decoration: const InputDecoration(
+                        labelText: 'Utilisateur existant (base de données) *',
+                        prefixIcon: Icon(Icons.person_search),
+                      ),
+                      items: dbUsers.map((u) {
+                        final label = '${u.prenom} ${u.nom}'.trim();
+                        return DropdownMenuItem(
+                          value: u.id,
+                          child: Text(
+                            label.isEmpty ? u.email : '$label (${u.email})',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        );
+                      }).toList(),
+                      onChanged: (val) {
+                        if (val != null) {
+                          final picked = dbUsers.firstWhere((u) => u.id == val);
+                          setState(() {
+                            _selectedApplicantUserId = val;
+                            _nameController.text = '${picked.prenom} ${picked.nom}'.trim();
+                            _emailController.text = picked.email;
+                            _cinController.text = picked.cin;
+                          });
+                        }
+                      },
+                    ),
+                    const SizedBox(height: 14),
+                  ],
+                ],
                 TextFormField(
                   controller: _nameController,
-                  decoration: InputDecoration(labelText: tr('fullName'), prefixIcon: const Icon(Icons.person)),
+                  readOnly: true,
+                  decoration: InputDecoration(
+                    labelText: '${tr('fullName')} (automatique)',
+                    prefixIcon: const Icon(Icons.person),
+                    suffixIcon: const Icon(Icons.lock_outline, size: 18),
+                    filled: true,
+                    fillColor: const Color(0xFFF1F5F9),
+                  ),
                   validator: (v) => Validators.validateRequired(v, tr('fullName')),
                 ),
                 const SizedBox(height: 14),
@@ -331,8 +440,15 @@ class _SubscriptionsAndMovementsScreenState extends State<SubscriptionsAndMoveme
                 const SizedBox(height: 14),
                 TextFormField(
                   controller: _emailController,
+                  readOnly: true,
                   keyboardType: TextInputType.emailAddress,
-                  decoration: InputDecoration(labelText: tr('email'), prefixIcon: const Icon(Icons.email)),
+                  decoration: InputDecoration(
+                    labelText: '${tr('email')} (automatique)',
+                    prefixIcon: const Icon(Icons.email),
+                    suffixIcon: const Icon(Icons.lock_outline, size: 18),
+                    filled: true,
+                    fillColor: const Color(0xFFF1F5F9),
+                  ),
                   validator: Validators.validateEmail,
                 ),
                 const SizedBox(height: 14),
@@ -403,27 +519,29 @@ class _SubscriptionsAndMovementsScreenState extends State<SubscriptionsAndMoveme
                   width: double.infinity,
                   child: ElevatedButton.icon(
                     style: ElevatedButton.styleFrom(backgroundColor: AppTheme.accentOrange, padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16)),
-                    onPressed: () {
-                      if (!_subFormKey.currentState!.validate()) return;
-                      data.submitSubscriptionApplication(
-                        userId: currentUser?.id,
-                        fullName: _nameController.text.trim(),
-                        cin: _cinController.text.trim(),
-                        email: _emailController.text.trim(),
-                        phone: _phoneController.text.trim(),
-                        formula: safeFormula,
-                        desiredPin: _pinController.text.trim(),
-                      );
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          backgroundColor: AppTheme.successGreen,
-                          content: Text("Demande transmise au Responsable pour validation !"),
-                        ),
-                      );
-                      if (_isAdminMode) {
-                        _tabController.animateTo(0);
-                      }
-                    },
+                    onPressed: (_isAdminMode && dbUsers.isEmpty)
+                        ? null
+                        : () {
+                            if (!_subFormKey.currentState!.validate()) return;
+                            data.submitSubscriptionApplication(
+                              userId: _isAdminMode ? selectedAdminApplicant?.id : currentUser?.id,
+                              fullName: _nameController.text.trim(),
+                              cin: _cinController.text.trim(),
+                              email: _emailController.text.trim(),
+                              phone: _phoneController.text.trim(),
+                              formula: safeFormula,
+                              desiredPin: _pinController.text.trim(),
+                            );
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                backgroundColor: AppTheme.successGreen,
+                                content: Text("Demande transmise au Responsable pour validation !"),
+                              ),
+                            );
+                            if (_isAdminMode) {
+                              _tabController.animateTo(0);
+                            }
+                          },
                     icon: const Icon(Icons.send),
                     label: Text(tr('submitRequest'), style: const TextStyle(fontSize: 16)),
                   ),
@@ -456,18 +574,28 @@ class _SubscriptionsAndMovementsScreenState extends State<SubscriptionsAndMoveme
                       ? 'Statut : ${sub.targetRoleName} • Carte : ${sub.generatedCardNumber}'
                       : 'Rôle visé : ${sub.targetRoleName}',
                 ),
-                trailing: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: color.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    sub.status == SubscriptionStatus.enAttente
-                        ? tr('requestPending')
-                        : (sub.status == SubscriptionStatus.acceptee ? tr('requestApproved') : tr('requestRejected')),
-                    style: TextStyle(color: color, fontWeight: FontWeight.bold, fontSize: 11.5),
-                  ),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: color.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        sub.status == SubscriptionStatus.enAttente
+                            ? tr('requestPending')
+                            : (sub.status == SubscriptionStatus.acceptee ? tr('requestApproved') : tr('requestRejected')),
+                        style: TextStyle(color: color, fontWeight: FontWeight.bold, fontSize: 11.5),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: tr('delete'),
+                      icon: const Icon(Icons.delete_outline, color: AppTheme.errorRed, size: 20),
+                      onPressed: () => _confirmDeleteSubscription(context, sub, data),
+                    ),
+                  ],
                 ),
               ),
             );
@@ -477,12 +605,132 @@ class _SubscriptionsAndMovementsScreenState extends State<SubscriptionsAndMoveme
     );
   }
 
+  Future<void> _confirmDeleteSubscription(
+    BuildContext context,
+    SubscriptionApplicationModel sub,
+    VeloSfDataService data,
+  ) async {
+    final tr = LocalizationService.instance.tr;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Supprimer la demande d\'abonnement ?'),
+        content: Text(
+          'Supprimer la demande de ${sub.fullName} (${sub.formula}) supprimera également automatiquement toutes ses locations associées.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('cancel'))),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: AppTheme.errorRed),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(tr('delete')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    final deletedLocationsCount = await data.deleteSubscriptionApplication(sub.id);
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: AppTheme.successGreen,
+          content: Text(
+            'Demande supprimée ($deletedLocationsCount location(s) associée(s) supprimée(s)).',
+          ),
+        ),
+      );
+    }
+  }
+
   Widget _buildMovementsTab(BuildContext context, String Function(String) tr, VeloSfDataService data) {
-    final filtered = _selectedFilterStation == null ? data.movements : data.movements.where((m) => m.stationId == _selectedFilterStation).toList();
+    final auth = context.watch<AuthService>();
+    final isAdmin = auth.activeUserRole == UserRole.admin;
+    final currentUser = auth.currentUser;
+
+    // Si Admin : tous les mouvements. Sinon : uniquement les mouvements de l'utilisateur connecté.
+    final List<RentalMovementModel> roleScopedMovements;
+    if (isAdmin) {
+      roleScopedMovements = data.movements;
+    } else if (currentUser == null) {
+      roleScopedMovements = const [];
+    } else {
+      final userKeys = <String>{
+        if (currentUser.numeroCarte.trim().isNotEmpty) currentUser.numeroCarte.trim().toLowerCase(),
+        if (currentUser.cin.trim().isNotEmpty) currentUser.cin.trim().toLowerCase(),
+        if (currentUser.email.trim().isNotEmpty) currentUser.email.trim().toLowerCase(),
+        if ('${currentUser.prenom} ${currentUser.nom}'.trim().isNotEmpty)
+          '${currentUser.prenom} ${currentUser.nom}'.trim().toLowerCase(),
+      };
+
+      for (final s in data.subscriptions) {
+        final belongsToUser = (s.userId != null && s.userId == currentUser.id) ||
+            (currentUser.email.trim().isNotEmpty &&
+                s.email.trim().toLowerCase() == currentUser.email.trim().toLowerCase());
+        if (belongsToUser) {
+          if (s.generatedCardNumber != null && s.generatedCardNumber!.trim().isNotEmpty) {
+            userKeys.add(s.generatedCardNumber!.trim().toLowerCase());
+          }
+          if (s.cin.trim().isNotEmpty) {
+            userKeys.add(s.cin.trim().toLowerCase());
+          }
+        }
+      }
+
+      for (final l in data.locations) {
+        if (l.utilisateurId == currentUser.id) {
+          if (l.userIdentifier.trim().isNotEmpty) {
+            userKeys.add(l.userIdentifier.trim().toLowerCase());
+          }
+          if (l.carteCourteDuree != null && l.carteCourteDuree!.trim().isNotEmpty) {
+            userKeys.add(l.carteCourteDuree!.trim().toLowerCase());
+          }
+        }
+      }
+
+      final cleanKeys = userKeys.where((k) => k.length >= 3).toSet();
+      roleScopedMovements = data.movements.where((m) {
+        final idLower = m.userIdentifier.trim().toLowerCase();
+        if (idLower.isEmpty) return false;
+        return cleanKeys.any((k) => idLower == k || idLower.contains(k));
+      }).toList();
+    }
+
+    final filtered = _selectedFilterStation == null
+        ? roleScopedMovements
+        : roleScopedMovements.where((m) => m.stationId == _selectedFilterStation).toList();
 
     return Padding(
       padding: const EdgeInsets.all(16),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Container(
+          margin: const EdgeInsets.only(bottom: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(
+            color: (isAdmin ? AppTheme.primaryBlue : AppTheme.royalBlue).withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: (isAdmin ? AppTheme.primaryBlue : AppTheme.royalBlue).withValues(alpha: 0.25),
+            ),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                isAdmin ? Icons.admin_panel_settings_outlined : Icons.person_outline,
+                size: 18,
+                color: isAdmin ? AppTheme.primaryBlue : AppTheme.royalBlue,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  isAdmin
+                      ? 'Vue Responsable : affichage de tous les mouvements du réseau (${filtered.length}).'
+                      : 'Mes mouvements : affichage uniquement de vos trajets (${filtered.length}).',
+                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppTheme.textDark),
+                ),
+              ),
+            ],
+          ),
+        ),
         Card(
           child: Padding(
             padding: const EdgeInsets.all(14),
@@ -500,28 +748,40 @@ class _SubscriptionsAndMovementsScreenState extends State<SubscriptionsAndMoveme
         ),
         const SizedBox(height: 12),
         Expanded(
-          child: ListView.builder(
-            itemCount: filtered.length,
-            itemBuilder: (context, index) {
-              final mov = filtered[index];
-              final stationMatches = data.stations.where((s) => s.id == mov.stationId);
-              final stationName = stationMatches.isNotEmpty ? stationMatches.first.name : mov.stationId;
-              final isDeparture = mov.type.contains('Départ');
-
-              return Card(
-                margin: const EdgeInsets.only(bottom: 10),
-                child: ListTile(
-                  leading: CircleAvatar(
-                    backgroundColor: isDeparture ? AppTheme.accentOrange.withValues(alpha: 0.15) : AppTheme.successGreen.withValues(alpha: 0.15),
-                    child: Icon(isDeparture ? Icons.call_made : Icons.call_received, color: isDeparture ? AppTheme.accentOrange : AppTheme.successGreen),
+          child: filtered.isEmpty
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(
+                      isAdmin
+                          ? 'Aucun mouvement enregistré.'
+                          : 'Aucun mouvement enregistré pour votre compte.',
+                      style: const TextStyle(color: AppTheme.textMuted),
+                    ),
                   ),
-                  title: Text('Vélo #${mov.bikeSerialNumber} - ${mov.type}', style: const TextStyle(fontWeight: FontWeight.bold)),
-                  subtitle: Text('Station: $stationName\nUsager: ${mov.userIdentifier} (${mov.userType}) • ${mov.durationMinutes} min'),
-                  trailing: Text('${mov.timestamp.hour.toString().padLeft(2, '0')}:${mov.timestamp.minute.toString().padLeft(2, '0')}', style: const TextStyle(fontWeight: FontWeight.bold, color: AppTheme.royalBlue)),
+                )
+              : ListView.builder(
+                  itemCount: filtered.length,
+                  itemBuilder: (context, index) {
+                    final mov = filtered[index];
+                    final stationMatches = data.stations.where((s) => s.id == mov.stationId);
+                    final stationName = stationMatches.isNotEmpty ? stationMatches.first.name : mov.stationId;
+                    final isDeparture = mov.type.contains('Départ');
+
+                    return Card(
+                      margin: const EdgeInsets.only(bottom: 10),
+                      child: ListTile(
+                        leading: CircleAvatar(
+                          backgroundColor: isDeparture ? AppTheme.accentOrange.withValues(alpha: 0.15) : AppTheme.successGreen.withValues(alpha: 0.15),
+                          child: Icon(isDeparture ? Icons.call_made : Icons.call_received, color: isDeparture ? AppTheme.accentOrange : AppTheme.successGreen),
+                        ),
+                        title: Text('Vélo #${mov.bikeSerialNumber} - ${mov.type}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                        subtitle: Text('Station: $stationName\nUsager: ${mov.userIdentifier} (${mov.userType}) • ${mov.durationMinutes} min'),
+                        trailing: Text('${mov.timestamp.hour.toString().padLeft(2, '0')}:${mov.timestamp.minute.toString().padLeft(2, '0')}', style: const TextStyle(fontWeight: FontWeight.bold, color: AppTheme.royalBlue)),
+                      ),
+                    );
+                  },
                 ),
-              );
-            },
-          ),
         ),
       ]),
     );

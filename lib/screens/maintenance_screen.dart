@@ -20,12 +20,10 @@ class _MaintenanceScreenState extends State<MaintenanceScreen>
 
   String? _selectedInspectionBike;
   String? _selectedInspectionTechId;
-  final _technicianController = TextEditingController(text: 'Ahmed Karray');
   final _diagnosticController = TextEditingController(text: 'Plaquettes de frein usées, tension câble faible');
   String _severity = 'Critique';
 
   String? _selectedRepairTechId;
-  final _scheduledTechController = TextEditingController(text: 'Karim Trabelsi');
   final _repairDescController = TextEditingController();
   final _workshopController = TextEditingController(text: 'Atelier Central Médina (Beb Diwan)');
 
@@ -38,9 +36,7 @@ class _MaintenanceScreenState extends State<MaintenanceScreen>
   @override
   void dispose() {
     _tabController.dispose();
-    _technicianController.dispose();
     _diagnosticController.dispose();
-    _scheduledTechController.dispose();
     _repairDescController.dispose();
     _workshopController.dispose();
     super.dispose();
@@ -100,6 +96,12 @@ class _MaintenanceScreenState extends State<MaintenanceScreen>
     final selectedBikeId = (_selectedInspectionBike != null && bikeIds.contains(_selectedInspectionBike))
         ? _selectedInspectionBike
         : (data.bikes.isNotEmpty ? data.bikes.first.id : null);
+    final selectedTech = data.technicians.isEmpty
+        ? null
+        : data.technicians.firstWhere(
+            (t) => t.idTechnicien == _selectedInspectionTechId,
+            orElse: () => data.technicians.first,
+          );
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(20),
@@ -151,14 +153,32 @@ class _MaintenanceScreenState extends State<MaintenanceScreen>
                   const SizedBox(height: 16),
                   Text(tr('assignedTechnician'), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                   const SizedBox(height: 8),
-                  if (data.technicians.isNotEmpty) ...[
+                  if (data.technicians.isEmpty)
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: AppTheme.redTint,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: AppTheme.errorRed.withValues(alpha: 0.4)),
+                      ),
+                      child: const Row(
+                        children: [
+                          Icon(Icons.error_outline, color: AppTheme.errorRed, size: 18),
+                          SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Aucun technicien trouvé dans la base de données. Ajoutez un Technicien dans Utilisateurs & Rôles.',
+                              style: TextStyle(fontSize: 12.5, color: AppTheme.errorRed, fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  else
                     DropdownButtonFormField<String>(
                       isExpanded: true,
-                      initialValue: data.technicians.any((t) => t.idTechnicien == _selectedInspectionTechId)
-                          ? _selectedInspectionTechId
-                          : data.technicians.first.idTechnicien,
+                      initialValue: selectedTech?.idTechnicien,
                       decoration: const InputDecoration(
-                        labelText: 'Technicien (spécialité)',
                         prefixIcon: Icon(Icons.engineering_outlined),
                       ),
                       items: data.technicians
@@ -169,17 +189,10 @@ class _MaintenanceScreenState extends State<MaintenanceScreen>
                           .toList(),
                       onChanged: (val) {
                         if (val != null) {
-                          final tech = data.technicians.firstWhere((t) => t.idTechnicien == val);
-                          setState(() {
-                            _selectedInspectionTechId = val;
-                            _technicianController.text = tech.fullName;
-                          });
+                          setState(() => _selectedInspectionTechId = val);
                         }
                       },
                     ),
-                    const SizedBox(height: 10),
-                  ],
-                  TextField(controller: _technicianController, decoration: const InputDecoration(prefixIcon: Icon(Icons.person))),
                   const SizedBox(height: 16),
                   Text(tr('severity'), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                   const SizedBox(height: 8),
@@ -198,35 +211,31 @@ class _MaintenanceScreenState extends State<MaintenanceScreen>
                     width: double.infinity,
                     child: ElevatedButton.icon(
                       style: ElevatedButton.styleFrom(backgroundColor: AppTheme.accentOrange, padding: const EdgeInsets.symmetric(vertical: 16)),
-                      onPressed: () {
-                        final techErr = Validators.validateRequired(_technicianController.text, "Le nom du technicien");
-                        if (techErr != null) {
-                          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(techErr)));
-                          return;
-                        }
-                        final diagErr = Validators.validateRequired(_diagnosticController.text, "Le diagnostic");
-                        if (diagErr != null) {
-                          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(diagErr)));
-                          return;
-                        }
+                      onPressed: selectedTech == null
+                          ? null
+                          : () {
+                              final diagErr = Validators.validateRequired(_diagnosticController.text, "Le diagnostic");
+                              if (diagErr != null) {
+                                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(diagErr)));
+                                return;
+                              }
 
-                        if (selectedBikeId == null) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Veuillez sélectionner un vélo.')),
-                          );
-                          return;
-                        }
+                              if (selectedBikeId == null) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(content: Text('Veuillez sélectionner un vélo.')),
+                                );
+                                return;
+                              }
 
-                        data.createDailyInspectionComplaint(
-                          bikeId: selectedBikeId,
-                          technicianId: _selectedInspectionTechId ??
-                              (data.technicians.isNotEmpty ? data.technicians.first.idTechnicien : ''),
-                          technicianName: _technicianController.text.trim(),
-                          diagnostic: _diagnosticController.text.trim(),
-                          severity: _severity,
-                        );
-                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(backgroundColor: AppTheme.successGreen, content: Text('Réclamation créée et vélo marqué "en panne" !')));
-                      },
+                              data.createDailyInspectionComplaint(
+                                bikeId: selectedBikeId,
+                                technicianId: selectedTech.idTechnicien,
+                                technicianName: selectedTech.fullName,
+                                diagnostic: _diagnosticController.text.trim(),
+                                severity: _severity,
+                              );
+                              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(backgroundColor: AppTheme.successGreen, content: Text('Réclamation créée et vélo marqué "en panne" !')));
+                            },
                       icon: const Icon(Icons.add_alert),
                       label: Text(tr('createComplaint'), style: const TextStyle(fontSize: 16)),
                     ),
@@ -355,96 +364,96 @@ class _MaintenanceScreenState extends State<MaintenanceScreen>
 
   void _showPlanRepairDialog(BuildContext context, ComplaintModel comp, VeloSfDataService data) {
     _repairDescController.text = comp.diagnostic;
-    if (data.technicians.isNotEmpty) {
-      final initialTech = data.technicians.length > 1 ? data.technicians[1] : data.technicians.first;
-      _selectedRepairTechId ??= initialTech.idTechnicien;
-      _scheduledTechController.text = initialTech.fullName;
+    if (data.technicians.isNotEmpty &&
+        (_selectedRepairTechId == null || !data.technicians.any((t) => t.idTechnicien == _selectedRepairTechId))) {
+      _selectedRepairTechId = data.technicians.first.idTechnicien;
     }
 
     showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: Text(LocalizationService.instance.tr('scheduleRepair')),
-          content: SingleChildScrollView(
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Réclamation : ${comp.numReclamation}'),
-              const SizedBox(height: 12),
-              const Text('Technicien assigné', style: TextStyle(fontWeight: FontWeight.w600)),
-              if (data.technicians.isNotEmpty) ...[
+        builder: (ctx, setDialogState) {
+          final selectedTech = data.technicians.isEmpty
+              ? null
+              : data.technicians.firstWhere(
+                  (t) => t.idTechnicien == _selectedRepairTechId,
+                  orElse: () => data.technicians.first,
+                );
+          return AlertDialog(
+            title: Text(LocalizationService.instance.tr('scheduleRepair')),
+            content: SingleChildScrollView(
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Réclamation : ${comp.numReclamation}'),
+                const SizedBox(height: 12),
+                const Text('Technicien assigné', style: TextStyle(fontWeight: FontWeight.w600)),
                 const SizedBox(height: 6),
-                DropdownButtonFormField<String>(
-                  isExpanded: true,
-                  initialValue: data.technicians.any((t) => t.idTechnicien == _selectedRepairTechId)
-                      ? _selectedRepairTechId
-                      : data.technicians.first.idTechnicien,
-                  items: data.technicians
-                      .map((t) => DropdownMenuItem(
-                            value: t.idTechnicien,
-                            child: Text('${t.fullName} — ${t.specialite}', overflow: TextOverflow.ellipsis),
-                          ))
-                      .toList(),
-                  onChanged: (val) {
-                    if (val != null) {
-                      final tech = data.technicians.firstWhere((t) => t.idTechnicien == val);
-                      setDialogState(() {
-                        _selectedRepairTechId = val;
-                        _scheduledTechController.text = tech.fullName;
-                      });
-                    }
-                  },
-                ),
-                const SizedBox(height: 8),
-              ],
-              TextField(controller: _scheduledTechController),
-              const SizedBox(height: 12),
-              const Text('Description de la réparation', style: TextStyle(fontWeight: FontWeight.w600)),
-              TextField(controller: _repairDescController, maxLines: 2),
-              const SizedBox(height: 12),
-              const Text('Atelier de destination', style: TextStyle(fontWeight: FontWeight.w600)),
-              TextField(controller: _workshopController),
-            ]),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: Text(LocalizationService.instance.tr('cancel'))),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: AppTheme.accentOrange),
-              onPressed: () {
-                final techErr = Validators.validateRequired(_scheduledTechController.text, "Le technicien assigné");
-                if (techErr != null) {
-                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(techErr)));
-                  return;
-                }
-                final shopErr = Validators.validateRequired(_workshopController.text, "L'atelier");
-                if (shopErr != null) {
-                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(shopErr)));
-                  return;
-                }
-
-                final created = data.scheduleRepair(
-                  complaintId: comp.id,
-                  technicianId: _selectedRepairTechId ?? '',
-                  technicianName: _scheduledTechController.text.trim(),
-                  scheduledDate: DateTime.now().add(const Duration(days: 1)),
-                  description: _repairDescController.text.trim(),
-                  workshop: _workshopController.text.trim(),
-                );
-                Navigator.pop(ctx);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    backgroundColor: created ? AppTheme.successGreen : AppTheme.errorRed,
-                    content: Text(
-                      created
-                          ? 'Intervention de réparation planifiée avec succès !'
-                          : 'Une réparation existe déjà pour cette réclamation (0..1).',
-                    ),
+                if (data.technicians.isEmpty)
+                  const Text(
+                    'Aucun technicien disponible dans la base de données.',
+                    style: TextStyle(color: AppTheme.errorRed, fontSize: 12.5, fontWeight: FontWeight.w600),
+                  )
+                else
+                  DropdownButtonFormField<String>(
+                    isExpanded: true,
+                    initialValue: selectedTech?.idTechnicien,
+                    items: data.technicians
+                        .map((t) => DropdownMenuItem(
+                              value: t.idTechnicien,
+                              child: Text('${t.fullName} — ${t.specialite}', overflow: TextOverflow.ellipsis),
+                            ))
+                        .toList(),
+                    onChanged: (val) {
+                      if (val != null) {
+                        setDialogState(() => _selectedRepairTechId = val);
+                      }
+                    },
                   ),
-                );
-              },
-              child: Text(LocalizationService.instance.tr('confirm')),
+                const SizedBox(height: 12),
+                const Text('Description de la réparation', style: TextStyle(fontWeight: FontWeight.w600)),
+                TextField(controller: _repairDescController, maxLines: 2),
+                const SizedBox(height: 12),
+                const Text('Atelier de destination', style: TextStyle(fontWeight: FontWeight.w600)),
+                TextField(controller: _workshopController),
+              ]),
             ),
-          ],
-        ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx), child: Text(LocalizationService.instance.tr('cancel'))),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(backgroundColor: AppTheme.accentOrange),
+                onPressed: selectedTech == null
+                    ? null
+                    : () {
+                        final shopErr = Validators.validateRequired(_workshopController.text, "L'atelier");
+                        if (shopErr != null) {
+                          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(shopErr)));
+                          return;
+                        }
+
+                        final created = data.scheduleRepair(
+                          complaintId: comp.id,
+                          technicianId: selectedTech.idTechnicien,
+                          technicianName: selectedTech.fullName,
+                          scheduledDate: DateTime.now().add(const Duration(days: 1)),
+                          description: _repairDescController.text.trim(),
+                          workshop: _workshopController.text.trim(),
+                        );
+                        Navigator.pop(ctx);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            backgroundColor: created ? AppTheme.successGreen : AppTheme.errorRed,
+                            content: Text(
+                              created
+                                  ? 'Intervention de réparation planifiée avec succès !'
+                                  : 'Une réparation existe déjà pour cette réclamation (0..1).',
+                            ),
+                          ),
+                        );
+                      },
+                child: Text(LocalizationService.instance.tr('confirm')),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
