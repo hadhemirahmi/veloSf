@@ -1,4 +1,4 @@
-# 🚲 VÉLOSF — Système Intelligent de Vélos en Libre-Service (Sfax Métropole)
+# VÉLOSF — Système Intelligent de Vélos en Libre-Service (Sfax Métropole)
 
 [![Flutter](https://img.shields.io/badge/Flutter-3.x-02569B?logo=flutter&logoColor=white)](https://flutter.dev)
 [![Dart](https://img.shields.io/badge/Dart-3.x-0175C2?logo=dart&logoColor=white)](https://dart.dev)
@@ -8,11 +8,11 @@
 [![ISET Sfax](https://img.shields.io/badge/ISET-Sfax%202026--2027-E65100.svg)](#)
 
 > **Application multiplateforme (Mobile & Web)** conçue pour la gestion et l'exploitation d'un service de vélos partagés dans la métropole de Sfax.  
-> Réalisée dans le cadre du **Projet de Fin d'Études (PFE)** à l'**Institut Supérieur des Études Technologiques de Sfax (ISET Sfax)** en partenariat avec la **Municipalité de Sfax**.
+> Réalisée dans le cadre du **Projet de** à l'**Institut Supérieur des Études Technologiques de Sfax (ISET Sfax)** en partenariat avec la **Municipalité de Sfax**.
 
 ---
 
-## 📋 Table des Matières
+## Table des Matières
 - [Aperçu du Projet](#-aperçu-du-projet)
 - [Fonctionnalités Clés par Sprint](#-fonctionnalités-clés-par-sprint)
   - [Sprint 1 : Gestion de Base & Authentification](#sprint-1--gestion-de-base--authentification)
@@ -28,7 +28,7 @@
 
 ---
 
-## 🌟 Aperçu du Projet
+## Aperçu du Projet
 **VÉLOSF** vise à promouvoir la mobilité urbaine douce, écologique et connectée au sein du Grand Sfax (Centre-Ville, Gare Centrale, Bab Diwan / Médina, Sakiet Ezzit Technopôle, CHU Habib Bourguiba, Port de Pêche).
 
 L'application couvre l'ensemble des acteurs du système :
@@ -39,7 +39,7 @@ L'application couvre l'ensemble des acteurs du système :
 
 ---
 
-## 🚀 Fonctionnalités Clés par Sprint
+##  Fonctionnalités Clés par Sprint
 
 ### Sprint 1 : Gestion de Base & Authentification
 - **Authentification Adhérent (US 1)** : Connexion sécurisée par numéro de carte d'adhésion et code secret à 4 chiffres.
@@ -82,7 +82,7 @@ L'application couvre l'ensemble des acteurs du système :
 
 ---
 
-## 🔒 Sécurité & Contrôles des Données
+## Sécurité & Contrôles des Données
 
 ### Authentification JWT
 - Implémentation du service [JwtService](file:///c:/Users/hadhe/StudioProjects/veloSf/lib/services/jwt_service.dart) conforme à la spécification RFC 7519.
@@ -100,7 +100,7 @@ La classe [Validators](file:///c:/Users/hadhe/StudioProjects/veloSf/lib/utils/va
 
 ---
 
-## 🎨 Identité Visuelle & Multilingue
+## Identité Visuelle & Multilingue
 
 Conçue en accord avec la charte graphique officielle du projet :
 - **Bleu Nuit / Marine** : `#0F2A5C` (Stabilité, confiance institutionnelle)
@@ -108,7 +108,7 @@ Conçue en accord avec la charte graphique officielle du projet :
 - **Orange Sfaxien** : `#EA6A10` (Dynamisme, énergie et visibilité)
 - **Fond Doux** : `#F4F7FC`
 
-### 🌍 Support Trilingue (i18n)
+### Support Trilingue (i18n)
 L'application propose une traduction dynamique intégrale accessible depuis l'AppBar :
 1. **Français (FR)** 🇫🇷 : Langue principale du rapport PFE.
 2. **Arabe (AR)** 🇹🇳 : Langue locale avec support complet **RTL (Right-to-Left)**.
@@ -116,7 +116,7 @@ L'application propose une traduction dynamique intégrale accessible depuis l'Ap
 
 ---
 
-## 🏗 Architecture Technique
+## Architecture Technique
 
 ```
 lib/
@@ -157,7 +157,7 @@ lib/
 
 ---
 
-## ⚡ Installation & Démarrage
+## Installation & Démarrage
 
 ### Prérequis
 - [Flutter SDK](https://flutter.dev/docs/get-started/install) (version 3.13 ou supérieure)
@@ -191,11 +191,3 @@ lib/
    flutter analyze
    ```
 
----
-
-## 👤 Auteur & Remerciements
-- **Développeur & Concepteur** : **Hadhemi RAHMI**  
-- **Établissement** : Institut Supérieur des Études Technologiques de Sfax (**ISET Sfax**)  
-- **Département** : Technologies de l'Informatique (TI)  
-- **Année Universitaire** : 2026 - 2027  
-- **Partenaire** : Municipalité de Sfax (CycloSfaxcity / Métropole de Sfax)
