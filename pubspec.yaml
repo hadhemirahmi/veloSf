@@ -29,3 +29,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/images/velosf_logo.png
+    - assets/images/hero_sfax_bikes.jpg
+    - assets/images/step1_unlock.jpg
+    - assets/images/step2_ride.jpg
+    - assets/images/step3_dock.jpg
